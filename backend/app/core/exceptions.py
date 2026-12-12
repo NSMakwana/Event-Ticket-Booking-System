@@ -22,3 +22,10 @@ class ConflictError(DomainError):
 
     def __init__(self, message: str, *, error_code: str) -> None:
         super().__init__(message, error_code=error_code, status_code=409)
+
+
+class UnauthorizedError(DomainError):
+    """Raised on invalid credentials or invalid/missing authentication (HTTP 401)."""
+
+    def __init__(self, message: str, *, error_code: str) -> None:
+        super().__init__(message, error_code=error_code, status_code=401)

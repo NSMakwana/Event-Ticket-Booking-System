@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from datetime import datetime, timezone
 
-from app.core.exceptions import ConflictError
+from app.core.exceptions import ConflictError, UnauthorizedError
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.types import UserRole
 from app.models.user import User
@@ -54,7 +54,10 @@ class AuthService:
         """Authenticate an existing user and issue an HS256 JWT access token."""
         user = self._user_repo.get_by_email(email.strip().lower())
         if user is None or not self._password_verifier(password, user.hashed_password):
-            raise ValueError("Invalid email or password.")
+            raise UnauthorizedError(
+                "Invalid email or password.",
+                error_code="INVALID_CREDENTIALS",
+            )
         access_token = self._token_issuer(
             user_id=user.id,
             email=user.email,

@@ -32,7 +32,7 @@ def test_hash_and_verify_password_matches_and_rejects_wrong_password():
 def test_create_and_decode_access_token_uses_injected_clock():
     """create_access_token encodes deterministic iat/exp claims readable by decode_access_token."""
     settings = get_settings()
-    fixed_now = datetime(2026, 12, 12, 10, 0, 0, tzinfo=timezone.utc)
+    fixed_now = datetime.now(timezone.utc).replace(microsecond=0)
 
     token = create_access_token(
         user_id=42,

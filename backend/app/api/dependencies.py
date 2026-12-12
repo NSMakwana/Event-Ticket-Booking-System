@@ -1,6 +1,8 @@
 """FastAPI dependency injection factories and authentication guards."""
 
-from fastapi import Depends
+from typing import Annotated, NoReturn
+
+from fastapi import Depends, Path
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -12,8 +14,7 @@ from app.models.user import User
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
 
-from typing import NoReturn
-
+PositiveId = Annotated[int, Path(ge=1)]
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 def _raise_unauthorized() -> NoReturn:

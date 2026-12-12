@@ -15,6 +15,15 @@ class UserRole(str, Enum):
     ADMIN = "admin"
 
 
+class EventCategory(str, Enum):
+    """Supported event categories per specs/01-domain-and-rules.md."""
+
+    CONCERT = "concert"
+    CONFERENCE = "conference"
+    SPORTS = "sports"
+    THEATRE = "theatre"
+
+
 class UTCDateTime(TypeDecorator[datetime]):
     """Store datetimes as UTC and hydrate naive SQLite reads with timezone.utc."""
 

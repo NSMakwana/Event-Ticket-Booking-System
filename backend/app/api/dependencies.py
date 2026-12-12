@@ -11,8 +11,10 @@ from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
 from app.models.types import UserRole
 from app.models.user import User
+from app.repositories.event_repository import SQLAlchemyEventRepository
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
+from app.services.event_service import EventService
 
 PositiveId = Annotated[int, Path(ge=1)]
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -27,6 +29,11 @@ def _raise_unauthorized() -> NoReturn:
 def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
     """Construct an `AuthService` bound to the request database session."""
     return AuthService(user_repo=SQLAlchemyUserRepository(db))
+
+
+def get_event_service(db: Session = Depends(get_db)) -> EventService:
+    """Construct an `EventService` bound to the request database session."""
+    return EventService(event_repo=SQLAlchemyEventRepository(db))
 
 
 def get_current_user(

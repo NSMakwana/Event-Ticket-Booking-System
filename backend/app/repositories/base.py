@@ -1,9 +1,11 @@
 """Repository protocol abstractions for Dependency Inversion (DIP)."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 
-from app.models.types import UserRole
+from app.models.event import Event
+from app.models.types import EventCategory, UserRole
 from app.models.user import User
 
 
@@ -28,4 +30,24 @@ class UserRepositoryProtocol(Protocol):
         created_at: datetime,
     ) -> User:
         """Persist and return a new `User` entity."""
+        ...
+
+
+class EventRepositoryProtocol(Protocol):
+    """Persistence boundary for `Event` entities."""
+
+    def create(
+        self,
+        *,
+        event_code: str,
+        name: str,
+        venue: str,
+        category: EventCategory,
+        date_time: datetime,
+        ticket_price: Decimal,
+        seats_available: int,
+        created_at: datetime,
+        updated_at: datetime,
+    ) -> Event:
+        """Persist and return a new `Event` entity."""
         ...

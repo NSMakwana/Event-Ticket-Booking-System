@@ -2,20 +2,36 @@
 
 from fastapi import APIRouter, Depends, status
 
-from app.api.dependencies import PositiveId, get_current_user, require_admin
+from app.api.dependencies import (
+    PositiveId,
+    get_current_user,
+    get_event_service,
+    require_admin,
+)
 from app.models.user import User
-from app.schemas.event import EventCreateRequest
+from app.schemas.event import EventCreateRequest, EventResponse
+from app.services.event_service import EventService
 
 router = APIRouter(prefix="/events", tags=["events"])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
 def create_event(
-    _payload: EventCreateRequest,
+    payload: EventCreateRequest,
     _admin: User = Depends(require_admin),
-) -> dict[str, object]:
-    """Create a new event (Admin Only; body/logic pending TDD)."""
-    return {}
+    event_service: EventService = Depends(get_event_service),
+) -> EventResponse:
+    """Create a new event (Admin Only)."""
+    event = event_service.create_event(
+        event_code=payload.event_code,
+        name=payload.name,
+        venue=payload.venue,
+        category=payload.category,
+        date_time=payload.date_time,
+        ticket_price=payload.ticket_price,
+        seats_available=payload.seats_available,
+    )
+    return EventResponse.model_validate(event)
 
 
 @router.get("/search", status_code=status.HTTP_200_OK)

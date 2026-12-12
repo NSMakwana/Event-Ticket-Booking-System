@@ -1,18 +1,11 @@
-"""Shared Pydantic validators and common response/error schemas placeholder.
-
-TODO 
-(TDD): Implement strict whole-number validators (rejecting booleans/floats),
-UTC-aware datetime validators, 2-decimal price validation/serialization, and
-standard error envelopes (`ErrorResponse`, `ValidationErrorResponse`, `DeleteResponse`).
-"""
-
-
-"""Shared Pydantic field types and serializers across API schemas."""
+"""Shared Pydantic field types, validators, and serializers across API schemas."""
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+import math
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator, EmailStr, PlainSerializer
+from pydantic import BeforeValidator, EmailStr, Field, PlainSerializer, StrictInt
 
 
 def normalize_email(value: Any) -> Any:
@@ -35,6 +28,38 @@ def format_utc_z(value: datetime) -> str:
     return utc_dt.isoformat().replace("+00:00", "Z")
 
 
+def validate_non_negative_price(value: Any) -> Decimal:
+    """Validate non-negative monetary input with at most two decimal places."""
+    if isinstance(value, bool):
+        raise ValueError("Price must be a valid number, not a boolean.")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("Price must be a finite number.")
+    try:
+        dec = (
+            Decimal(str(value))
+            if isinstance(value, (int, float))
+            else Decimal(value)
+        )
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("Price must be a valid decimal number.") from exc
+    if not dec.is_finite():
+        raise ValueError("Price must be a finite number.")
+    if dec < Decimal("0"):
+        raise ValueError("Price must be greater than or equal to 0.")
+    if dec > Decimal("99999999.99"):
+        raise ValueError("Price exceeds maximum allowed value.")
+    quantized = dec.quantize(Decimal("0.01"))
+    if dec != quantized:
+        raise ValueError("Price cannot have more than 2 decimal places.")
+    return quantized
+
+
 NormalizedEmail = Annotated[EmailStr, BeforeValidator(normalize_email)]
 TrimmedStr = Annotated[str, BeforeValidator(strip_string)]
 UTCDateTimeStr = Annotated[datetime, PlainSerializer(format_utc_z, return_type=str)]
+NonNegStrictInt = Annotated[StrictInt, Field(ge=0)]
+NonNegPrice = Annotated[Decimal, BeforeValidator(validate_non_negative_price)]
+DecimalPriceOut = Annotated[
+    Decimal,
+    PlainSerializer(lambda v: float(round(v, 2)), return_type=float),
+]

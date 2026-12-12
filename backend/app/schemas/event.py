@@ -1,29 +1,29 @@
 """Event request and response DTO schemas."""
 
-from decimal import Decimal
-from typing import Annotated
-
-from pydantic import AwareDatetime, BaseModel, ConfigDict, PlainSerializer
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.models.types import EventCategory
-from app.schemas.common import TrimmedStr, UTCDateTimeStr
-
-DecimalPriceOut = Annotated[
-    Decimal,
-    PlainSerializer(lambda v: float(round(v, 2)), return_type=float),
-]
+from app.schemas.common import (
+    DecimalPriceOut,
+    NonNegPrice,
+    NonNegStrictInt,
+    TrimmedStr,
+    UTCDateTimeStr,
+)
 
 
 class EventCreateRequest(BaseModel):
-    """Request schema for `POST /api/events` (incremental TDD)."""
+    """Request schema for `POST /api/events` matching specs/02-api.md."""
 
-    event_code: TrimmedStr
-    name: TrimmedStr
-    venue: TrimmedStr
+    model_config = ConfigDict(extra="forbid")
+
+    event_code: TrimmedStr = Field(min_length=1, max_length=50)
+    name: TrimmedStr = Field(min_length=1, max_length=200)
+    venue: TrimmedStr = Field(min_length=1, max_length=200)
     category: EventCategory
     date_time: AwareDatetime
-    ticket_price: Decimal
-    seats_available: int
+    ticket_price: NonNegPrice
+    seats_available: NonNegStrictInt
 
 
 class EventResponse(BaseModel):

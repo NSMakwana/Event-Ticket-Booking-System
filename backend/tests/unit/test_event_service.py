@@ -15,6 +15,9 @@ class FakeEventRepository:
         self._events: list[Event] = []
         self._next_id = 1
 
+    def get_by_id(self, event_id: int) -> Event | None:
+        return next((event for event in self._events if event.id == event_id), None)
+
     def get_by_code(self, event_code: str) -> Event | None:
         target = event_code.strip().lower()
         return next(
@@ -49,6 +52,9 @@ class FakeEventRepository:
         )
         self._next_id += 1
         self._events.append(event)
+        return event
+
+    def save(self, event: Event) -> Event:
         return event
 
 

@@ -9,7 +9,7 @@ from app.api.dependencies import (
     require_admin,
 )
 from app.models.user import User
-from app.schemas.event import EventCreateRequest, EventResponse
+from app.schemas.event import EventCreateRequest, EventResponse, EventUpdateRequest
 from app.services.event_service import EventService
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -40,13 +40,25 @@ def search_events() -> list[dict[str, object]]:
     return []
 
 
-@router.put("/{event_id}", status_code=status.HTTP_200_OK)
+@router.put("/{event_id}", response_model=EventResponse, status_code=status.HTTP_200_OK)
 def update_event(
     event_id: PositiveId,
+    payload: EventUpdateRequest,
     _admin: User = Depends(require_admin),
-) -> dict[str, object]:
-    """Update an event (Admin Only; body/logic pending TDD)."""
-    return {"id": event_id}
+    event_service: EventService = Depends(get_event_service),
+) -> EventResponse:
+    """Update an event (Admin Only)."""
+    updated = event_service.update_event(
+        event_id=event_id,
+        event_code=payload.event_code,
+        name=payload.name,
+        venue=payload.venue,
+        category=payload.category,
+        date_time=payload.date_time,
+        ticket_price=payload.ticket_price,
+        seats_available=payload.seats_available,
+    )
+    return EventResponse.model_validate(updated)
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_200_OK)

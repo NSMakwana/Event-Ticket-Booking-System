@@ -36,6 +36,10 @@ class UserRepositoryProtocol(Protocol):
 class EventRepositoryProtocol(Protocol):
     """Persistence boundary for `Event` entities."""
 
+    def get_by_id(self, event_id: int) -> Event | None:
+        """Return an `Event` by primary key, or None."""
+        ...
+
     def get_by_code(self, event_code: str) -> Event | None:
         """Return an `Event` matching event_code case-insensitively, or None."""
         ...
@@ -54,4 +58,8 @@ class EventRepositoryProtocol(Protocol):
         updated_at: datetime,
     ) -> Event:
         """Persist and return a new `Event` entity."""
+        ...
+
+    def save(self, event: Event) -> Event:
+        """Persist changes to an existing `Event` entity."""
         ...

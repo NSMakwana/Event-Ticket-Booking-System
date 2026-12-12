@@ -26,6 +26,10 @@ class EventCreateRequest(BaseModel):
     seats_available: NonNegStrictInt
 
 
+class EventUpdateRequest(EventCreateRequest):
+    """Request schema for `PUT /api/events/:id` matching specs/02-api.md."""
+
+
 class EventResponse(BaseModel):
     """Public event representation matching specs/02-api.md."""
 

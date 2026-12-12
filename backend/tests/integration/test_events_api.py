@@ -481,3 +481,84 @@ def test_add_seats_validates_strict_int_rejects_past_event_and_increments_atomic
         assert data["id"] == target_id
         assert data["seats_available"] == 75
         assert data["updated_at"] == fixed_now.isoformat().replace("+00:00", "Z")
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_status", "expected_code"),
+    [
+        ("missing_id", 404, "EVENT_NOT_FOUND"),
+        ("confirmed_booking", 409, "EVENT_HAS_BOOKINGS"),
+        ("cancelled_booking", 409, "EVENT_HAS_BOOKINGS"),
+        ("unbooked_event", 200, None),
+    ],
+)
+def test_delete_event_blocked_with_409_when_confirmed_or_cancelled_bookings_exist(
+    client, db_session, case, expected_status, expected_code
+):
+    """DELETE /api/events/:id returns 404 if missing, 409 if any booking exists, or 200 on delete."""
+    headers = _admin_headers(db_session)
+    now = datetime.now(timezone.utc)
+    target_id = 999
+
+    if case != "missing_id":
+        seeded_event = Event(
+            event_code="EVT-DEL-01",
+            name="Deletable Check Event",
+            venue="Main Hall",
+            category=EventCategory.CONFERENCE,
+            date_time=now + timedelta(days=5),
+            ticket_price=Decimal("40.00"),
+            seats_available=50,
+            created_at=now,
+            updated_at=now,
+        )
+        db_session.add(seeded_event)
+        db_session.commit()
+        db_session.refresh(seeded_event)
+        target_id = seeded_event.id
+
+        if case in ("confirmed_booking", "cancelled_booking"):
+            from app.models.booking import Booking
+            from app.models.types import BookingStatus
+
+            customer = User(
+                email="buyer@example.com",
+                full_name="Buyer User",
+                hashed_password="not-used-for-token-auth",
+                role=UserRole.USER,
+                created_at=now,
+            )
+            db_session.add(customer)
+            db_session.commit()
+            db_session.refresh(customer)
+
+            status_val = (
+                BookingStatus.CONFIRMED
+                if case == "confirmed_booking"
+                else BookingStatus.CANCELLED
+            )
+            booking = Booking(
+                user_id=customer.id,
+                event_id=seeded_event.id,
+                tickets=2,
+                unit_price=Decimal("40.00"),
+                total_price=Decimal("80.00"),
+                booked_at=now,
+                status=status_val,
+                cancelled_at=now if status_val == BookingStatus.CANCELLED else None,
+            )
+            db_session.add(booking)
+            db_session.commit()
+
+    response = client.delete(f"/api/events/{target_id}", headers=headers)
+
+    assert response.status_code == expected_status
+    data = response.json()
+    if expected_code is not None:
+        assert data["error_code"] == expected_code
+        assert isinstance(data["detail"], str)
+        assert len(data["detail"]) > 0
+    else:
+        assert data == {"message": "Event deleted successfully", "id": target_id}
+        db_session.expire_all()
+        assert db_session.get(Event, target_id) is None

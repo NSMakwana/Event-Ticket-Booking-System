@@ -58,6 +58,7 @@ NormalizedEmail = Annotated[EmailStr, BeforeValidator(normalize_email)]
 TrimmedStr = Annotated[str, BeforeValidator(strip_string)]
 UTCDateTimeStr = Annotated[datetime, PlainSerializer(format_utc_z, return_type=str)]
 NonNegStrictInt = Annotated[StrictInt, Field(ge=0)]
+PosStrictInt = Annotated[StrictInt, Field(ge=1)]
 NonNegPrice = Annotated[Decimal, BeforeValidator(validate_non_negative_price)]
 DecimalPriceOut = Annotated[
     Decimal,

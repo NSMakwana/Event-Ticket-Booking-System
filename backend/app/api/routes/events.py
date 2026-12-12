@@ -9,7 +9,12 @@ from app.api.dependencies import (
     require_admin,
 )
 from app.models.user import User
-from app.schemas.event import EventCreateRequest, EventResponse, EventUpdateRequest
+from app.schemas.event import (
+    AddSeatsRequest,
+    EventCreateRequest,
+    EventResponse,
+    EventUpdateRequest,
+)
 from app.services.event_service import EventService
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -70,13 +75,20 @@ def delete_event(
     return {"id": event_id}
 
 
-@router.post("/{event_id}/add-seats", status_code=status.HTTP_200_OK)
+@router.post(
+    "/{event_id}/add-seats",
+    response_model=EventResponse,
+    status_code=status.HTTP_200_OK,
+)
 def add_seats(
     event_id: PositiveId,
+    payload: AddSeatsRequest,
     _admin: User = Depends(require_admin),
-) -> dict[str, object]:
-    """Add seats to an event (Admin Only; body/logic pending TDD)."""
-    return {"id": event_id}
+    event_service: EventService = Depends(get_event_service),
+) -> EventResponse:
+    """Atomically add seats to an upcoming event (Admin Only)."""
+    updated = event_service.add_seats(event_id=event_id, seats=payload.seats)
+    return EventResponse.model_validate(updated)
 
 
 @router.post("/{event_id}/book", status_code=status.HTTP_201_CREATED)

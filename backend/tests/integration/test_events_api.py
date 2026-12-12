@@ -412,3 +412,72 @@ def test_update_event_rejects_missing_id_with_404_and_past_event_or_past_date_wi
     assert data["error_code"] == expected_code
     assert isinstance(data["detail"], str)
     assert len(data["detail"]) > 0
+
+
+@pytest.mark.parametrize(
+    ("case", "payload", "expected_status", "expected_code"),
+    [
+        ("seats_zero", {"seats": 0}, 422, "VALIDATION_ERROR"),
+        ("seats_negative", {"seats": -5}, 422, "VALIDATION_ERROR"),
+        ("seats_bool", {"seats": True}, 422, "VALIDATION_ERROR"),
+        ("seats_float", {"seats": 5.5}, 422, "VALIDATION_ERROR"),
+        ("extra_field", {"seats": 10, "extra": 1}, 422, "VALIDATION_ERROR"),
+        ("missing_event", {"seats": 10}, 404, "EVENT_NOT_FOUND"),
+        ("past_event", {"seats": 10}, 400, "EVENT_IN_PAST"),
+        ("valid_increment", {"seats": 50}, 200, None),
+    ],
+)
+def test_add_seats_validates_strict_int_rejects_past_event_and_increments_atomically(
+    client, db_session, case, payload, expected_status, expected_code
+):
+    """POST /api/events/:id/add-seats validates strict int >= 1, rejects past/missing events, and increments."""
+    headers = _admin_headers(db_session)
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+
+    def _override_event_service(db: Session = Depends(get_db)) -> EventService:
+        return EventService(
+            event_repo=SQLAlchemyEventRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    target_id = 999
+    if case != "missing_event":
+        event_dt = (
+            fixed_now if case == "past_event" else fixed_now + timedelta(days=3)
+        )
+        seeded = Event(
+            event_code="EVT-SEATS-01",
+            name="Seat Test Event",
+            venue="Main Hall",
+            category=EventCategory.CONCERT,
+            date_time=event_dt,
+            ticket_price=Decimal("40.00"),
+            seats_available=25,
+            created_at=fixed_now - timedelta(days=2),
+            updated_at=fixed_now - timedelta(days=2),
+        )
+        db_session.add(seeded)
+        db_session.commit()
+        db_session.refresh(seeded)
+        target_id = seeded.id
+
+    app.dependency_overrides[get_event_service] = _override_event_service
+    try:
+        response = client.post(
+            f"/api/events/{target_id}/add-seats",
+            json=payload,
+            headers=headers,
+        )
+    finally:
+        app.dependency_overrides.pop(get_event_service, None)
+
+    assert response.status_code == expected_status
+    data = response.json()
+    if expected_code is not None:
+        assert data["error_code"] == expected_code
+        assert isinstance(data["detail"], str)
+        assert len(data["detail"]) > 0
+    else:
+        assert data["id"] == target_id
+        assert data["seats_available"] == 75
+        assert data["updated_at"] == fixed_now.isoformat().replace("+00:00", "Z")

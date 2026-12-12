@@ -115,3 +115,16 @@ class EventService:
         event.seats_available = seats_available
         event.updated_at = now
         return self._event_repo.save(event)
+
+    def add_seats(self, *, event_id: int, seats: int) -> Event:
+        """Atomically add seats to an upcoming event."""
+        now = self._clock()
+        updated = self._event_repo.add_seats(event_id=event_id, seats=seats, now=now)
+        if updated is not None:
+            return updated
+        if self._event_repo.get_by_id(event_id) is None:
+            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        raise ValidationBusinessError(
+            "Cannot add seats to an event that has already started or passed.",
+            error_code="EVENT_IN_PAST",
+        )

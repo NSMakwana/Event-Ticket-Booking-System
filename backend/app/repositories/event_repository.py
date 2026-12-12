@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -73,3 +73,21 @@ class SQLAlchemyEventRepository:
     def save(self, event: Event) -> Event:
         """Commit modifications to an existing `Event` row."""
         return self._commit_and_refresh(event)
+
+    def add_seats(self, *, event_id: int, seats: int, now: datetime) -> Event | None:
+        """Atomically increment `seats_available` if the event is still upcoming."""
+        stmt = (
+            update(Event)
+            .where(Event.id == event_id, Event.date_time > now)
+            .values(
+                seats_available=Event.seats_available + seats,
+                updated_at=now,
+            )
+        )
+        result = self._db.execute(stmt)
+        if result.rowcount == 0:
+            self._db.rollback()
+            return None
+        self._db.commit()
+        self._db.expire_all()
+        return self.get_by_id(event_id)

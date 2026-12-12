@@ -7,6 +7,7 @@ from app.schemas.common import (
     DecimalPriceOut,
     NonNegPrice,
     NonNegStrictInt,
+    PosStrictInt,
     TrimmedStr,
     UTCDateTimeStr,
 )
@@ -28,6 +29,14 @@ class EventCreateRequest(BaseModel):
 
 class EventUpdateRequest(EventCreateRequest):
     """Request schema for `PUT /api/events/:id` matching specs/02-api.md."""
+
+
+class AddSeatsRequest(BaseModel):
+    """Request schema for `POST /api/events/:id/add-seats` matching specs/02-api.md."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    seats: PosStrictInt
 
 
 class EventResponse(BaseModel):

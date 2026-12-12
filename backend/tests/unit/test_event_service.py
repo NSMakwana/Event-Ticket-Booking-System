@@ -57,6 +57,14 @@ class FakeEventRepository:
     def save(self, event: Event) -> Event:
         return event
 
+    def add_seats(self, *, event_id: int, seats: int, now: datetime) -> Event | None:
+        event = self.get_by_id(event_id)
+        if event is None or event.date_time <= now:
+            return None
+        event.seats_available += seats
+        event.updated_at = now
+        return event
+
 
 def test_event_service_create_trims_strings_converts_utc_and_rounds_price_half_up():
     """EventService.create_event trims text, normalizes to UTC, and quantizes price HALF_UP."""

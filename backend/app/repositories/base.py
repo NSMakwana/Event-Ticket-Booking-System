@@ -63,3 +63,7 @@ class EventRepositoryProtocol(Protocol):
     def save(self, event: Event) -> Event:
         """Persist changes to an existing `Event` entity."""
         ...
+
+    def add_seats(self, *, event_id: int, seats: int, now: datetime) -> Event | None:
+        """Atomically increment seats on an upcoming event, or return None."""
+        ...

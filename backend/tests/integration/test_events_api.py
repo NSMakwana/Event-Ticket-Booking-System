@@ -1,6 +1,7 @@
 """Integration tests for event management endpoints (/api/events/*)."""
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 from fastapi import Depends
@@ -10,7 +11,8 @@ from app.api.dependencies import get_event_service
 from app.core.database import get_db
 from app.core.security import create_access_token
 from app.main import app
-from app.models.types import UserRole
+from app.models.event import Event
+from app.models.types import EventCategory, UserRole
 from app.models.user import User
 from app.repositories.event_repository import SQLAlchemyEventRepository
 from app.services.event_service import EventService
@@ -327,3 +329,86 @@ def test_update_event_allows_own_event_code_but_rejects_collision_with_other_eve
     assert err_data["error_code"] == "DUPLICATE_EVENT_CODE"
     assert isinstance(err_data["detail"], str)
     assert len(err_data["detail"]) > 0
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_status", "expected_code"),
+    [
+        ("missing_id", 404, "EVENT_NOT_FOUND"),
+        ("past_target_event", 400, "EVENT_IN_PAST"),
+        ("past_new_date", 400, "EVENT_IN_PAST"),
+    ],
+)
+def test_update_event_rejects_missing_id_with_404_and_past_event_or_past_date_with_400(
+    client, db_session, case, expected_status, expected_code
+):
+    """PUT /api/events/:id rejects unknown IDs (404) and past target or past new date (400)."""
+    headers = _admin_headers(db_session)
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+
+    def _override_event_service(db: Session = Depends(get_db)) -> EventService:
+        return EventService(
+            event_repo=SQLAlchemyEventRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    target_id = 999
+    new_date = fixed_now + timedelta(days=5)
+
+    if case == "past_target_event":
+        past_event = Event(
+            event_code="EVT-PAST-UPD",
+            name="Already Started",
+            venue="Old Venue",
+            category=EventCategory.CONCERT,
+            date_time=fixed_now,
+            ticket_price=Decimal("30.00"),
+            seats_available=20,
+            created_at=fixed_now - timedelta(days=10),
+            updated_at=fixed_now - timedelta(days=10),
+        )
+        db_session.add(past_event)
+        db_session.commit()
+        db_session.refresh(past_event)
+        target_id = past_event.id
+    elif case == "past_new_date":
+        upcoming_event = Event(
+            event_code="EVT-UP-UPD",
+            name="Upcoming Event",
+            venue="Main Venue",
+            category=EventCategory.CONCERT,
+            date_time=fixed_now + timedelta(days=5),
+            ticket_price=Decimal("30.00"),
+            seats_available=20,
+            created_at=fixed_now - timedelta(days=1),
+            updated_at=fixed_now - timedelta(days=1),
+        )
+        db_session.add(upcoming_event)
+        db_session.commit()
+        db_session.refresh(upcoming_event)
+        target_id = upcoming_event.id
+        new_date = fixed_now
+
+    app.dependency_overrides[get_event_service] = _override_event_service
+    try:
+        response = client.put(
+            f"/api/events/{target_id}",
+            json={
+                "event_code": "EVT-NEW-CODE",
+                "name": "Updated Name",
+                "venue": "Updated Venue",
+                "category": "conference",
+                "date_time": new_date.isoformat().replace("+00:00", "Z"),
+                "ticket_price": 45.0,
+                "seats_available": 50,
+            },
+            headers=headers,
+        )
+    finally:
+        app.dependency_overrides.pop(get_event_service, None)
+
+    assert response.status_code == expected_status
+    data = response.json()
+    assert data["error_code"] == expected_code
+    assert isinstance(data["detail"], str)
+    assert len(data["detail"]) > 0

@@ -21,3 +21,23 @@ def test_register_normalizes_email_assigns_user_role_and_omits_password(client):
     assert "created_at" in data
     assert "password" not in data
     assert "hashed_password" not in data
+
+
+def test_register_rejects_role_mass_assignment_with_422(client):
+    """POST /api/auth/register rejects unexpected `role` field with 422 VALIDATION_ERROR."""
+    payload = {
+        "email": "attacker@example.com",
+        "full_name": "Mallory Attacker",
+        "password": "StrongPassword123!",
+        "role": "admin",
+    }
+
+    response = client.post("/api/auth/register", json=payload)
+
+    assert response.status_code == 422
+    data = response.json()
+    assert data["error_code"] == "VALIDATION_ERROR"
+    assert isinstance(data["detail"], str)
+    assert isinstance(data["errors"], list)
+    assert len(data["errors"]) >= 1
+    assert any("role" in err["field"] for err in data["errors"])

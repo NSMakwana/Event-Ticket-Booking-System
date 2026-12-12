@@ -1,10 +1,19 @@
 """Integration tests for event management endpoints (/api/events/*)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+import pytest
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_event_service
+from app.core.database import get_db
 from app.core.security import create_access_token
+from app.main import app
 from app.models.types import UserRole
 from app.models.user import User
+from app.repositories.event_repository import SQLAlchemyEventRepository
+from app.services.event_service import EventService
 
 
 def _admin_headers(db_session) -> dict[str, str]:
@@ -77,3 +86,51 @@ def test_create_event_converts_offset_datetime_to_utc_z_and_allows_zero_price_an
     assert data["seats_available"] == 0
     assert data["created_at"].endswith("Z")
     assert data["updated_at"].endswith("Z")
+
+
+@pytest.mark.parametrize(
+    "delta_seconds",
+    [-1, 0],
+    ids=["past_1s", "exact_now"],
+)
+def test_create_event_rejects_past_or_exact_now_datetime_with_400(
+    client, db_session, delta_seconds
+):
+    """POST /api/events rejects date_time <= now_utc with 400 EVENT_IN_PAST."""
+    headers = _admin_headers(db_session)
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+
+    def _override_event_service(db: Session = Depends(get_db)) -> EventService:
+        return EventService(
+            event_repo=SQLAlchemyEventRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    app.dependency_overrides[get_event_service] = _override_event_service
+    try:
+        target_dt = (
+            (fixed_now + timedelta(seconds=delta_seconds))
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        response = client.post(
+            "/api/events",
+            json={
+                "event_code": "EVT-PAST-001",
+                "name": "Expired Show",
+                "venue": "Old Hall",
+                "category": "theatre",
+                "date_time": target_dt,
+                "ticket_price": 25.0,
+                "seats_available": 50,
+            },
+            headers=headers,
+        )
+    finally:
+        app.dependency_overrides.pop(get_event_service, None)
+
+    assert response.status_code == 400
+    data = response.json()
+    assert data["error_code"] == "EVENT_IN_PAST"
+    assert isinstance(data["detail"], str)
+    assert len(data["detail"]) > 0

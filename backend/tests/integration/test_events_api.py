@@ -44,3 +44,36 @@ def test_create_event_rejects_naive_datetime_with_422(client, db_session):
     assert isinstance(data["detail"], str)
     assert isinstance(data["errors"], list)
     assert any("date_time" in err["field"] for err in data["errors"])
+
+
+def test_create_event_converts_offset_datetime_to_utc_z_and_allows_zero_price_and_seats(
+    client, db_session
+):
+    """POST /api/events converts offset date_time to UTC Z and permits 0 price/seats."""
+    headers = _admin_headers(db_session)
+    payload = {
+        "event_code": "  EVT-FREE-01  ",
+        "name": "  Community Meetup  ",
+        "venue": "  City Library  ",
+        "category": "conference",
+        "date_time": "2027-01-10T23:30:00+05:30",
+        "ticket_price": 0,
+        "seats_available": 0,
+    }
+
+    response = client.post("/api/events", json=payload, headers=headers)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert isinstance(data["id"], int)
+    assert data["id"] >= 1
+    assert data["event_code"] == "EVT-FREE-01"
+    assert data["name"] == "Community Meetup"
+    assert data["venue"] == "City Library"
+    assert data["category"] == "conference"
+    assert data["date_time"] == "2027-01-10T18:00:00Z"
+    assert data["ticket_price"] == 0.0
+    assert not isinstance(data["ticket_price"], bool)
+    assert data["seats_available"] == 0
+    assert data["created_at"].endswith("Z")
+    assert data["updated_at"].endswith("Z")

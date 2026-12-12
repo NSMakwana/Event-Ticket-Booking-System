@@ -1,5 +1,7 @@
 """Integration tests for authentication endpoints (/api/auth/*)."""
 
+from datetime import datetime, timedelta, timezone
+
 import jwt
 import pytest
 
@@ -179,3 +181,75 @@ def test_login_returns_identical_401_for_unknown_email_and_wrong_password(client
     assert isinstance(unknown_body["detail"], str)
     assert len(unknown_body["detail"]) > 0
     assert unknown_body == wrong_pw_body
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing_header",
+        "non_bearer_scheme",
+        "malformed_jwt",
+        "tampered_signature",
+        "expired_jwt",
+        "unknown_user_sub",
+    ],
+)
+def test_protected_endpoint_rejects_missing_malformed_or_expired_jwt_with_401(
+    client, case
+):
+    """Protected endpoints reject missing, malformed, tampered, expired, or orphan JWTs with 401."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+
+    headers: dict[str, str] = {}
+    if case == "non_bearer_scheme":
+        headers = {"Authorization": "Basic dXNlcjpwYXNz"}
+    elif case == "malformed_jwt":
+        headers = {"Authorization": "Bearer not.a.jwt"}
+    elif case == "tampered_signature":
+        token = jwt.encode(
+            {
+                "sub": "1",
+                "email": "alice@example.com",
+                "role": "user",
+                "iat": int(now.timestamp()),
+                "exp": int((now + timedelta(minutes=15)).timestamp()),
+            },
+            "wrong-secret-key-at-least-32-bytes-long",
+            algorithm=settings.JWT_ALGORITHM,
+        )
+        headers = {"Authorization": f"Bearer {token}"}
+    elif case == "expired_jwt":
+        token = jwt.encode(
+            {
+                "sub": "1",
+                "email": "alice@example.com",
+                "role": "user",
+                "iat": int((now - timedelta(minutes=20)).timestamp()),
+                "exp": int((now - timedelta(seconds=10)).timestamp()),
+            },
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+        headers = {"Authorization": f"Bearer {token}"}
+    elif case == "unknown_user_sub":
+        token = jwt.encode(
+            {
+                "sub": "99999",
+                "email": "ghost@example.com",
+                "role": "user",
+                "iat": int(now.timestamp()),
+                "exp": int((now + timedelta(minutes=15)).timestamp()),
+            },
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+        headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.get("/api/bookings/me", headers=headers)
+
+    assert response.status_code == 401
+    data = response.json()
+    assert data["error_code"] == "UNAUTHORIZED"
+    assert isinstance(data["detail"], str)
+    assert len(data["detail"]) > 0

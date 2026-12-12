@@ -73,3 +73,27 @@ def test_register_rejects_whitespace_only_password_or_short_password_with_422(
     assert isinstance(data["detail"], str)
     assert isinstance(data["errors"], list)
     assert len(data["errors"]) >= 1
+
+
+def test_register_rejects_duplicate_email_case_insensitively_with_409(client):
+    """POST /api/auth/register rejects duplicate email (case-insensitive) with 409."""
+    first_payload = {
+        "email": "alice@example.com",
+        "full_name": "Alice One",
+        "password": "StrongPassword123!",
+    }
+    first_response = client.post("/api/auth/register", json=first_payload)
+    assert first_response.status_code == 201
+
+    duplicate_payload = {
+        "email": "  ALICE@EXAMPLE.COM  ",
+        "full_name": "Alice Two",
+        "password": "AnotherStrongPassword123!",
+    }
+    response = client.post("/api/auth/register", json=duplicate_payload)
+
+    assert response.status_code == 409
+    data = response.json()
+    assert data["error_code"] == "DUPLICATE_EMAIL"
+    assert isinstance(data["detail"], str)
+    assert len(data["detail"]) > 0

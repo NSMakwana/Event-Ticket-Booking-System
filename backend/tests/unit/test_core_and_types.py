@@ -108,3 +108,59 @@ def test_sqlite_engine_enables_foreign_keys_pragma(tmp_path):
         assert fk_status == 1
     finally:
         engine.dispose()
+
+
+def test_decode_access_token_rejects_expired_and_invalid_signature_tokens():
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+
+    expired = jwt.encode(
+        {
+            "sub": "42",
+            "email": "alice@example.com",
+            "role": "user",
+            "iat": int((now - timedelta(minutes=20)).timestamp()),
+            "exp": int((now - timedelta(seconds=1)).timestamp()),
+        },
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    invalid_signature = jwt.encode(
+        {
+            "sub": "42",
+            "email": "alice@example.com",
+            "role": "user",
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(minutes=15)).timestamp()),
+        },
+        "a-different-secret-key-at-least-32-bytes",
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+    for token in (expired, invalid_signature):
+        with pytest.raises(UnauthorizedError) as exc_info:
+            decode_access_token(token)
+        assert exc_info.value.error_code == "UNAUTHORIZED"
+        assert exc_info.value.status_code == 401
+
+
+def test_utc_datetime_preserves_utc_and_normalizes_aware_offsets():
+    col_type = UTCDateTime()
+    dialect = sqlite.dialect()
+    utc_value = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    offset_value = datetime(
+        2027,
+        1,
+        10,
+        23,
+        30,
+        tzinfo=timezone(timedelta(hours=5, minutes=30)),
+    )
+
+    assert col_type.process_bind_param(utc_value, dialect) == utc_value
+    assert col_type.process_bind_param(offset_value, dialect) == utc_value
+    assert col_type.process_result_value(utc_value, dialect) == utc_value
+
+    hydrated_offset = col_type.process_result_value(offset_value, dialect)
+    assert hydrated_offset == utc_value
+    assert hydrated_offset.tzinfo is timezone.utc

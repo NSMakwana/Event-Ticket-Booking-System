@@ -3,6 +3,13 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import pytest
+
+from app.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    ValidationBusinessError,
+)
 from app.models.event import Event
 from app.models.types import EventCategory
 from app.services.event_service import EventService
@@ -69,6 +76,43 @@ class FakeEventRepository:
         self._events = [item for item in self._events if item.id != event.id]
 
 
+class FakeBookingRepository:
+    """Minimal in-memory booking lookup for EventService.delete_event."""
+
+    def __init__(self, *, has_booking: bool = False) -> None:
+        self.has_booking = has_booking
+        self.checked_event_ids: list[int] = []
+
+    def exists_for_event(self, event_id: int) -> bool:
+        self.checked_event_ids.append(event_id)
+        return self.has_booking
+
+
+def _seed_event(
+    repo: FakeEventRepository,
+    *,
+    event_id: int = 1,
+    event_code: str = "EVT-ONE",
+    date_time: datetime | None = None,
+    seats_available: int = 50,
+) -> Event:
+    event = Event(
+        id=event_id,
+        event_code=event_code,
+        name="Existing Event",
+        venue="Existing Venue",
+        category=EventCategory.CONCERT,
+        date_time=date_time or datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc),
+        ticket_price=Decimal("25.00"),
+        seats_available=seats_available,
+        created_at=datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc),
+        updated_at=datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc),
+    )
+    repo._events.append(event)
+    repo._next_id = max(repo._next_id, event_id + 1)
+    return event
+
+
 def test_event_service_create_trims_strings_converts_utc_and_rounds_price_half_up():
     """EventService.create_event trims text, normalizes to UTC, and quantizes price HALF_UP."""
     fixed_now = datetime(2026, 12, 12, 12, 0, 0, tzinfo=timezone.utc)
@@ -97,3 +141,192 @@ def test_event_service_create_trims_strings_converts_utc_and_rounds_price_half_u
     assert created.seats_available == 50
     assert created.created_at == fixed_now
     assert created.updated_at == fixed_now
+
+
+@pytest.mark.parametrize("delta_seconds", [-1, 0])
+def test_event_service_create_rejects_past_or_exact_now(delta_seconds):
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    with pytest.raises(ValidationBusinessError) as exc_info:
+        service.create_event(
+            event_code="EVT-PAST",
+            name="Past Event",
+            venue="Old Hall",
+            category=EventCategory.THEATRE,
+            date_time=fixed_now + timedelta(seconds=delta_seconds),
+            ticket_price=Decimal("20.00"),
+            seats_available=10,
+        )
+
+    assert exc_info.value.error_code == "EVENT_IN_PAST"
+    assert exc_info.value.status_code == 400
+
+
+def test_event_service_update_normalizes_fields_and_allows_own_code_case_change():
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    event = _seed_event(
+        repo,
+        date_time=fixed_now + timedelta(days=5),
+    )
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    updated = service.update_event(
+        event_id=event.id,
+        event_code="  evt-one  ",
+        name="  Updated Name  ",
+        venue="  Updated Venue  ",
+        category=EventCategory.SPORTS,
+        date_time=datetime(
+            2027, 1, 20, 23, 30, tzinfo=timezone(timedelta(hours=5, minutes=30))
+        ),
+        ticket_price=Decimal("10.005"),
+        seats_available=75,
+    )
+
+    assert updated.event_code == "evt-one"
+    assert updated.name == "Updated Name"
+    assert updated.venue == "Updated Venue"
+    assert updated.category == EventCategory.SPORTS
+    assert updated.date_time == datetime(2027, 1, 20, 18, 0, tzinfo=timezone.utc)
+    assert updated.ticket_price == Decimal("10.01")
+    assert updated.seats_available == 75
+    assert updated.updated_at == fixed_now
+
+
+def test_event_service_update_rejects_missing_event_duplicate_code_and_past_dates():
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    upcoming = _seed_event(repo, date_time=fixed_now + timedelta(days=5))
+    _seed_event(repo, event_id=2, event_code="EVT-TWO")
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    with pytest.raises(NotFoundError) as missing_exc:
+        service.update_event(
+            event_id=999,
+            event_code="EVT-X",
+            name="Missing",
+            venue="Missing",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now + timedelta(days=1),
+            ticket_price=Decimal("10.00"),
+            seats_available=10,
+        )
+    assert missing_exc.value.error_code == "EVENT_NOT_FOUND"
+
+    with pytest.raises(ConflictError) as duplicate_exc:
+        service.update_event(
+            event_id=upcoming.id,
+            event_code="  evt-two  ",
+            name="Collision",
+            venue="Hall",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now + timedelta(days=1),
+            ticket_price=Decimal("10.00"),
+            seats_available=10,
+        )
+    assert duplicate_exc.value.error_code == "DUPLICATE_EVENT_CODE"
+
+    past_event = _seed_event(
+        repo,
+        event_id=3,
+        event_code="EVT-PAST",
+        date_time=fixed_now,
+    )
+    with pytest.raises(ValidationBusinessError) as past_existing_exc:
+        service.update_event(
+            event_id=past_event.id,
+            event_code="EVT-PAST",
+            name="Past",
+            venue="Hall",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now + timedelta(days=1),
+            ticket_price=Decimal("10.00"),
+            seats_available=10,
+        )
+    assert past_existing_exc.value.error_code == "EVENT_IN_PAST"
+
+    with pytest.raises(ValidationBusinessError) as past_new_exc:
+        service.update_event(
+            event_id=upcoming.id,
+            event_code="EVT-ONE",
+            name="Past Date",
+            venue="Hall",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now,
+            ticket_price=Decimal("10.00"),
+            seats_available=10,
+        )
+    assert past_new_exc.value.error_code == "EVENT_IN_PAST"
+
+
+def test_event_service_add_seats_increments_upcoming_event():
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    event = _seed_event(repo, seats_available=25)
+    event.date_time = fixed_now + timedelta(days=3)
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    updated = service.add_seats(event_id=event.id, seats=50)
+
+    assert updated.seats_available == 75
+    assert updated.updated_at == fixed_now
+
+
+@pytest.mark.parametrize("case", ["missing", "past"])
+def test_event_service_add_seats_rejects_missing_or_past_event(case):
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    event_id = 999
+    if case == "past":
+        event = _seed_event(repo, date_time=fixed_now)
+        event_id = event.id
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    if case == "missing":
+        with pytest.raises(NotFoundError) as exc_info:
+            service.add_seats(event_id=event_id, seats=10)
+        assert exc_info.value.error_code == "EVENT_NOT_FOUND"
+    else:
+        with pytest.raises(ValidationBusinessError) as exc_info:
+            service.add_seats(event_id=event_id, seats=10)
+        assert exc_info.value.error_code == "EVENT_IN_PAST"
+
+
+@pytest.mark.parametrize("has_booking", [False, True])
+def test_event_service_delete_handles_unbooked_and_booked_events(has_booking):
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    event = _seed_event(repo)
+    booking_repo = FakeBookingRepository(has_booking=has_booking)
+    service = EventService(
+        event_repo=repo,
+        booking_repo=booking_repo,
+        clock=lambda: fixed_now,
+    )
+
+    if has_booking:
+        with pytest.raises(ConflictError) as exc_info:
+            service.delete_event(event_id=event.id)
+        assert exc_info.value.error_code == "EVENT_HAS_BOOKINGS"
+        assert exc_info.value.status_code == 409
+        assert booking_repo.checked_event_ids == [event.id]
+        assert repo.get_by_id(event.id) is not None
+    else:
+        service.delete_event(event_id=event.id)
+        assert booking_repo.checked_event_ids == [event.id]
+        assert repo.get_by_id(event.id) is None
+
+
+def test_event_service_delete_rejects_missing_event():
+    repo = FakeEventRepository()
+    booking_repo = FakeBookingRepository()
+    service = EventService(event_repo=repo, booking_repo=booking_repo)
+
+    with pytest.raises(NotFoundError) as exc_info:
+        service.delete_event(event_id=999)
+
+    assert exc_info.value.error_code == "EVENT_NOT_FOUND"
+    assert booking_repo.checked_event_ids == []

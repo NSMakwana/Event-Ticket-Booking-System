@@ -16,6 +16,12 @@ def create_event(
     return {}
 
 
+@router.get("/search", status_code=status.HTTP_200_OK)
+def search_events() -> list[dict[str, object]]:
+    """Search events (Public; filters and query logic pending TDD)."""
+    return []
+
+
 @router.put("/{event_id}", status_code=status.HTTP_200_OK)
 def update_event(
     event_id: PositiveId,

@@ -1,6 +1,13 @@
-"""FastAPI dependency injection helpers placeholder.
+"""FastAPI dependency injection factories."""
 
-TODO (TDD): Implement `get_current_user`, `require_admin`, and service factory
-dependencies (`get_auth_service`, `get_event_service`, `get_booking_service`)
-composed from `app.core.database.get_db`.
-"""
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.repositories.user_repository import SQLAlchemyUserRepository
+from app.services.auth_service import AuthService
+
+
+def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
+    """Construct an `AuthService` bound to the request database session."""
+    return AuthService(user_repo=SQLAlchemyUserRepository(db))

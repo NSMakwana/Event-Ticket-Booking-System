@@ -1,5 +1,9 @@
-"""Security utilities placeholder.
+"""Security utilities for password hashing."""
 
-TODO (TDD): Implement password hashing/verification (bcrypt) and HS256 JWT
-creation/decoding aligned with specs/01-domain-and-rules.md and specs/02-api.md.
-"""
+import bcrypt
+
+
+def hash_password(plain_password: str) -> str:
+    """Hash a plaintext password using a salted bcrypt digest."""
+    hashed = bcrypt.hashpw(plain_password.encode("utf-8"), bcrypt.gensalt())
+    return hashed.decode("utf-8")

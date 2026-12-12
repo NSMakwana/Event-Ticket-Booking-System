@@ -1,5 +1,23 @@
-"""Repository protocol abstractions placeholder.
+"""Repository protocol abstractions for Dependency Inversion (DIP)."""
 
-TODO (TDD): Define `UserRepositoryProtocol`, `EventRepositoryProtocol`, and
-`BookingRepositoryProtocol` for Dependency Inversion (DIP) per specs/01-domain-and-rules.md.
-"""
+from datetime import datetime
+from typing import Protocol
+
+from app.models.types import UserRole
+from app.models.user import User
+
+
+class UserRepositoryProtocol(Protocol):
+    """Persistence boundary for `User` entities."""
+
+    def create(
+        self,
+        *,
+        email: str,
+        full_name: str,
+        hashed_password: str,
+        role: UserRole,
+        created_at: datetime,
+    ) -> User:
+        """Persist and return a new `User` entity."""
+        ...

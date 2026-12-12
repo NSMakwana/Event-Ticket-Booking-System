@@ -1,0 +1,21 @@
+# Web Framework & ASGI Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+
+# Database & ORM
+sqlalchemy>=2.0.36
+# psycopg[binary]>=3.2.0  # Uncomment for PostgreSQL connections
+
+# Validation & Configuration
+pydantic[email]>=2.10.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.1
+
+# Security & Authentication
+pyjwt>=2.9.0
+bcrypt>=4.2.0
+
+# Testing & HTTP Client
+pytest>=8.3.0
+pytest-cov>=6.0.0
+httpx>=0.28.0

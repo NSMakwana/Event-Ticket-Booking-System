@@ -12,6 +12,7 @@ from app.api.dependencies import (
 )
 from app.models.event import Event
 from app.models.user import User
+from app.schemas.booking import BookingCreateRequest
 from app.schemas.common import DeleteResponse
 from app.schemas.event import (
     AddSeatsRequest,
@@ -126,7 +127,8 @@ def add_seats(
 @router.post("/{event_id}/book", status_code=status.HTTP_201_CREATED)
 def book_event(
     event_id: PositiveId,
+    payload: BookingCreateRequest,
     _current_user: User = Depends(get_current_user),
 ) -> dict[str, object]:
-    """Book tickets for an event (Authenticated User; body/logic pending TDD)."""
-    return {"event_id": event_id}
+    """Book tickets for an event (Authenticated User; service logic pending TDD)."""
+    return {"event_id": event_id, "tickets": payload.tickets}

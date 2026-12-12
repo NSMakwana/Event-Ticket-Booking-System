@@ -29,3 +29,10 @@ class UnauthorizedError(DomainError):
 
     def __init__(self, message: str, *, error_code: str) -> None:
         super().__init__(message, error_code=error_code, status_code=401)
+
+
+class ForbiddenError(DomainError):
+    """Raised when an authenticated user lacks required permissions (HTTP 403)."""
+
+    def __init__(self, message: str, *, error_code: str) -> None:
+        super().__init__(message, error_code=error_code, status_code=403)

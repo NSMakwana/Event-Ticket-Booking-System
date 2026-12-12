@@ -5,8 +5,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
+from app.models.types import UserRole
 from app.models.user import User
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
@@ -51,3 +52,13 @@ def get_current_user(
         _raise_unauthorized()
             
     return user
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Verify the authenticated user has the `admin` role."""
+    if current_user.role != UserRole.ADMIN:
+        raise ForbiddenError(
+            "Admin privileges are required for this action.",
+            error_code="ADMIN_REQUIRED",
+        )
+    return current_user

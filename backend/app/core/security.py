@@ -1,11 +1,13 @@
 """Security utilities for password hashing and JWT token issuance."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import bcrypt
 import jwt
 
 from app.core.config import get_settings
+from app.core.exceptions import UnauthorizedError
 
 
 def hash_password(plain_password: str) -> str:
@@ -41,3 +43,25 @@ def create_access_token(
         "exp": int(expires_at.timestamp()),
     }
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Decode and validate an HS256 JWT access token."""
+    settings = get_settings()
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+    except jwt.InvalidTokenError as exc:
+        raise UnauthorizedError(
+            "Authentication credentials were not provided or are invalid.",
+            error_code="UNAUTHORIZED",
+        ) from exc
+    if not isinstance(payload, dict) or "sub" not in payload:
+        raise UnauthorizedError(
+            "Authentication credentials were not provided or are invalid.",
+            error_code="UNAUTHORIZED",
+        )
+    return payload

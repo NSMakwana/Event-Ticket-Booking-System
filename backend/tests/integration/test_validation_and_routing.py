@@ -139,3 +139,11 @@ def test_path_id_rejects_zero_negative_and_non_integer_with_422(
     assert isinstance(data["detail"], str)
     assert isinstance(data["errors"], list)
     assert len(data["errors"]) >= 1
+
+
+def test_events_search_route_not_shadowed_by_event_id_route(client):
+    """GET /api/events/search resolves as public search route (200 list), not /{event_id}."""
+    response = client.get("/api/events/search")
+
+    assert response.status_code == 200
+    assert response.json() == []

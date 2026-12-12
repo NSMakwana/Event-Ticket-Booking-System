@@ -4,9 +4,17 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
+from fastapi import Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.core.database import get_db
+from app.main import app
+from app.models.booking import Booking
 from app.models.event import Event
 from app.models.types import EventCategory
+from app.repositories.booking_repository import SQLAlchemyBookingRepository
+from app.repositories.event_repository import SQLAlchemyEventRepository
 
 
 @pytest.mark.parametrize(
@@ -64,3 +72,76 @@ def test_book_rejects_boolean_float_zero_and_negative_tickets_with_422(
     assert isinstance(data["detail"], str)
     assert isinstance(data["errors"], list)
     assert len(data["errors"]) >= 1
+
+
+@pytest.mark.parametrize(
+    ("case", "delta_seconds", "expected_status", "expected_code"),
+    [
+        ("missing_event", None, 404, "EVENT_NOT_FOUND"),
+        ("past_1s", -1, 400, "EVENT_IN_PAST"),
+        ("exact_now", 0, 400, "EVENT_IN_PAST"),
+    ],
+)
+def test_book_rejects_missing_event_with_404_and_past_event_with_400(
+    client,
+    db_session,
+    user_auth_headers,
+    case,
+    delta_seconds,
+    expected_status,
+    expected_code,
+):
+    """POST /api/events/:id/book rejects unknown events (404) and started/past events (400)."""
+    from app.api.dependencies import get_booking_service
+    from app.services.booking_service import BookingService
+
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+
+    def _override_booking_service(db: Session = Depends(get_db)) -> BookingService:
+        return BookingService(
+            event_repo=SQLAlchemyEventRepository(db),
+            booking_repo=SQLAlchemyBookingRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    target_id = 999
+    if case != "missing_event":
+        assert delta_seconds is not None
+        event = Event(
+            event_code=f"EVT-PAST-{case}",
+            name="Past or Started Concert",
+            venue="Main Hall",
+            category=EventCategory.CONCERT,
+            date_time=fixed_now + timedelta(seconds=delta_seconds),
+            ticket_price=Decimal("45.00"),
+            seats_available=10,
+            created_at=fixed_now - timedelta(days=2),
+            updated_at=fixed_now - timedelta(days=2),
+        )
+        db_session.add(event)
+        db_session.commit()
+        db_session.refresh(event)
+        target_id = event.id
+
+    app.dependency_overrides[get_booking_service] = _override_booking_service
+    try:
+        response = client.post(
+            f"/api/events/{target_id}/book",
+            json={"tickets": 2},
+            headers=user_auth_headers,
+        )
+    finally:
+        app.dependency_overrides.pop(get_booking_service, None)
+
+    assert response.status_code == expected_status
+    data = response.json()
+    assert data["error_code"] == expected_code
+    assert isinstance(data["detail"], str)
+    assert len(data["detail"]) > 0
+
+    if case != "missing_event":
+        db_session.expire_all()
+        persisted = db_session.get(Event, target_id)
+        assert persisted is not None
+        assert persisted.seats_available == 10
+        assert db_session.scalar(select(Booking.id).limit(1)) is None

@@ -134,3 +134,59 @@ def test_create_event_rejects_past_or_exact_now_datetime_with_400(
     assert data["error_code"] == "EVENT_IN_PAST"
     assert isinstance(data["detail"], str)
     assert len(data["detail"]) > 0
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"ticket_price": 19.999},
+        {"ticket_price": True},
+        {"ticket_price": -1.0},
+        {"seats_available": True},
+        {"seats_available": 5.0},
+        {"seats_available": -1},
+        {"category": "festival"},
+        {"extra_field": "unexpected"},
+        {"event_code": "   "},
+    ],
+    ids=[
+        "excess_decimals_price",
+        "bool_price",
+        "negative_price",
+        "bool_seats",
+        "float_seats",
+        "negative_seats",
+        "invalid_category",
+        "extra_field",
+        "blank_event_code",
+    ],
+)
+def test_create_event_rejects_excess_price_decimals_bool_seats_or_invalid_category_with_422(
+    client, db_session, overrides
+):
+    """POST /api/events enforces strict price decimals, strict non-neg int seats, category, and extra=forbid."""
+    headers = _admin_headers(db_session)
+    future_iso = (
+        (datetime.now(timezone.utc) + timedelta(days=7))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    payload = {
+        "event_code": "EVT-VALID-01",
+        "name": "Valid Event",
+        "venue": "Main Hall",
+        "category": "concert",
+        "date_time": future_iso,
+        "ticket_price": 25.50,
+        "seats_available": 100,
+        **overrides,
+    }
+
+    response = client.post("/api/events", json=payload, headers=headers)
+
+    assert response.status_code == 422
+    data = response.json()
+    assert data["error_code"] == "VALIDATION_ERROR"
+    assert isinstance(data["detail"], str)
+    assert isinstance(data["errors"], list)
+    assert len(data["errors"]) >= 1

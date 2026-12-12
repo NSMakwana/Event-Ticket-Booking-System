@@ -32,6 +32,8 @@ UTCDateTimeStr = Annotated[datetime, PlainSerializer(_format_utc_z, return_type=
 class RegisterRequest(BaseModel):
     """Request payload for `POST /api/auth/register`."""
 
+    model_config = ConfigDict(extra="forbid")
+
     email: NormalizedEmail
     full_name: TrimmedStr
     password: str

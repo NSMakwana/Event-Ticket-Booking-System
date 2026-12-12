@@ -36,3 +36,10 @@ class ForbiddenError(DomainError):
 
     def __init__(self, message: str, *, error_code: str) -> None:
         super().__init__(message, error_code=error_code, status_code=403)
+
+
+class ValidationBusinessError(DomainError):
+    """Raised on temporal or domain rule violations (HTTP 400)."""
+
+    def __init__(self, message: str, *, error_code: str) -> None:
+        super().__init__(message, error_code=error_code, status_code=400)

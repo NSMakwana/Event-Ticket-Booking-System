@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
+from app.core.exceptions import ValidationBusinessError
 from app.models.event import Event
 from app.models.types import EventCategory
 from app.repositories.base import EventRepositoryProtocol
@@ -39,6 +40,11 @@ class EventService:
         """Persist a new event with trimmed fields and UTC-normalized timestamp."""
         now = self._clock()
         utc_date_time = date_time.astimezone(timezone.utc)
+        if utc_date_time <= now:
+            raise ValidationBusinessError(
+                "Event date_time must be in the future.",
+                error_code="EVENT_IN_PAST",
+            )
         normalized_price = Decimal(ticket_price).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )

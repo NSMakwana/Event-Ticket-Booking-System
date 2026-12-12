@@ -169,3 +169,122 @@ def test_search_defaults_to_upcoming_when_no_dates_given_and_honors_explicit_pas
         "EVT-JAZZ-PAST",
         "EVT-JAZZ-UP",
     ]
+
+
+def test_search_combines_name_venue_category_date_and_price_filters_inclusively(
+    client, db_session
+):
+    """GET /api/events/search combines all filters with AND logic, inclusive bounds, and ignores blanks."""
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+    start_bound = fixed_now + timedelta(days=5)
+    end_bound = fixed_now + timedelta(days=10)
+
+    events = [
+        Event(
+            event_code="EVT-MATCH-MIN",
+            name="Tech Summit Alpha",
+            venue="Convention Center North",
+            category=EventCategory.CONFERENCE,
+            date_time=start_bound,
+            ticket_price=Decimal("50.00"),
+            seats_available=100,
+            created_at=fixed_now,
+            updated_at=fixed_now,
+        ),
+        Event(
+            event_code="EVT-MATCH-MAX",
+            name="Global Tech Summit Beta",
+            venue="Grand Convention Hall",
+            category=EventCategory.CONFERENCE,
+            date_time=end_bound,
+            ticket_price=Decimal("100.00"),
+            seats_available=100,
+            created_at=fixed_now,
+            updated_at=fixed_now,
+        ),
+        Event(
+            event_code="EVT-WRONG-VENUE",
+            name="Tech Summit Gamma",
+            venue="City Library",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now + timedelta(days=6),
+            ticket_price=Decimal("75.00"),
+            seats_available=100,
+            created_at=fixed_now,
+            updated_at=fixed_now,
+        ),
+        Event(
+            event_code="EVT-WRONG-CAT",
+            name="Tech Summit Concert",
+            venue="Convention Arena",
+            category=EventCategory.CONCERT,
+            date_time=fixed_now + timedelta(days=6),
+            ticket_price=Decimal("75.00"),
+            seats_available=100,
+            created_at=fixed_now,
+            updated_at=fixed_now,
+        ),
+        Event(
+            event_code="EVT-OUT-OF-PRICE",
+            name="Tech Summit VIP",
+            venue="Convention Center",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now + timedelta(days=6),
+            ticket_price=Decimal("100.01"),
+            seats_available=100,
+            created_at=fixed_now,
+            updated_at=fixed_now,
+        ),
+        Event(
+            event_code="EVT-OUT-OF-DATE",
+            name="Tech Summit Late",
+            venue="Convention Center",
+            category=EventCategory.CONFERENCE,
+            date_time=fixed_now + timedelta(days=11),
+            ticket_price=Decimal("75.00"),
+            seats_available=100,
+            created_at=fixed_now,
+            updated_at=fixed_now,
+        ),
+    ]
+    db_session.add_all(events)
+    db_session.commit()
+
+    def _override_event_service(db: Session = Depends(get_db)) -> EventService:
+        return EventService(
+            event_repo=SQLAlchemyEventRepository(db),
+            booking_repo=SQLAlchemyBookingRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    app.dependency_overrides[get_event_service] = _override_event_service
+    try:
+        combined_resp = client.get(
+            "/api/events/search",
+            params={
+                "name": "  TECH summit  ",
+                "venue": "  cOnVeNtIoN  ",
+                "category": "conference",
+                "start_date": start_bound.isoformat().replace("+00:00", "Z"),
+                "end_date": end_bound.isoformat().replace("+00:00", "Z"),
+                "min_price": 50,
+                "max_price": 100,
+            },
+        )
+        blank_venue_resp = client.get(
+            "/api/events/search",
+            params={"name": "Tech Summit Gamma", "venue": "   "},
+        )
+    finally:
+        app.dependency_overrides.pop(get_event_service, None)
+
+    assert combined_resp.status_code == 200
+    assert [item["event_code"] for item in combined_resp.json()] == [
+        "EVT-MATCH-MIN",
+        "EVT-MATCH-MAX",
+    ]
+
+    assert blank_venue_resp.status_code == 200
+    assert [item["event_code"] for item in blank_venue_resp.json()] == [
+        "EVT-WRONG-VENUE"
+    ]

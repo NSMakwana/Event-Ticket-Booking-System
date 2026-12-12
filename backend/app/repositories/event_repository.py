@@ -112,3 +112,26 @@ class SQLAlchemyEventRepository:
             .order_by(Event.date_time.asc(), Event.id.asc())
         )
         return list(self._db.scalars(stmt).all())
+
+    def search(
+        self,
+        *,
+        name: str | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        now: datetime,
+    ) -> list[Event]:
+        """Filter events by optional name/date bounds, defaulting to upcoming events."""
+        stmt = select(Event)
+        if start_date is None and end_date is None:
+            stmt = stmt.where(Event.date_time > now)
+        else:
+            if start_date is not None:
+                stmt = stmt.where(Event.date_time >= start_date)
+            if end_date is not None:
+                stmt = stmt.where(Event.date_time <= end_date)
+        trimmed_name = name.strip() if name else ""
+        if trimmed_name:
+            stmt = stmt.where(Event.name.ilike(f"%{trimmed_name}%"))
+        stmt = stmt.order_by(Event.date_time.asc(), Event.id.asc())
+        return list(self._db.scalars(stmt).all())

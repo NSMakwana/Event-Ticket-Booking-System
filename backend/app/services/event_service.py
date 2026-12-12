@@ -158,3 +158,20 @@ class EventService:
     def list_upcoming(self) -> list[Event]:
         """List all upcoming events ordered ascending by start time and ID."""
         return self._event_repo.list_upcoming(now=self._clock())
+
+    def search_events(
+        self,
+        *,
+        name: str | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+    ) -> list[Event]:
+        """Search events with optional name and UTC-normalized date bounds."""
+        utc_start = self._to_utc(start_date) if start_date is not None else None
+        utc_end = self._to_utc(end_date) if end_date is not None else None
+        return self._event_repo.search(
+            name=name,
+            start_date=utc_start,
+            end_date=utc_end,
+            now=self._clock(),
+        )

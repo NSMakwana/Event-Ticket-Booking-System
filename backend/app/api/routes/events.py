@@ -1,6 +1,7 @@
 """Event API endpoints (`/api/events/*`)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
+from pydantic import AwareDatetime
 
 from app.api.dependencies import (
     PositiveId,
@@ -54,10 +55,20 @@ def list_upcoming_events(
     return [_to_event_response(event) for event in event_service.list_upcoming()]
 
 
-@router.get("/search", status_code=status.HTTP_200_OK)
-def search_events() -> list[dict[str, object]]:
-    """Search events (Public; filters and query logic pending TDD)."""
-    return []
+@router.get("/search", response_model=list[EventResponse], status_code=status.HTTP_200_OK)
+def search_events(
+    name: str | None = Query(default=None),
+    start_date: AwareDatetime | None = Query(default=None),
+    end_date: AwareDatetime | None = Query(default=None),
+    event_service: EventService = Depends(get_event_service),
+) -> list[EventResponse]:
+    """Search events (Public), defaulting to upcoming unless dates are provided."""
+    events = event_service.search_events(
+        name=name,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return [_to_event_response(event) for event in events]
 
 
 @router.put("/{event_id}", response_model=EventResponse, status_code=status.HTTP_200_OK)

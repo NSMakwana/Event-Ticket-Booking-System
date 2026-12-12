@@ -76,6 +76,17 @@ class EventRepositoryProtocol(Protocol):
         """Return upcoming events (`date_time > now`) sorted ascending by `date_time, id`."""
         ...
 
+    def search(
+        self,
+        *,
+        name: str | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        now: datetime,
+    ) -> list[Event]:
+        """Search events matching filters, defaulting to upcoming when no date bounds given."""
+        ...
+
 
 class BookingRepositoryProtocol(Protocol):
     """Persistence boundary for `Booking` entities."""

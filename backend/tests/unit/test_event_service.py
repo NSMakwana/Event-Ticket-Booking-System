@@ -81,6 +81,27 @@ class FakeEventRepository:
             key=lambda event: (event.date_time, event.id),
         )
 
+    def search(
+        self,
+        *,
+        name: str | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        now: datetime,
+    ) -> list[Event]:
+        results = self._events
+        if start_date is None and end_date is None:
+            results = [event for event in results if event.date_time > now]
+        else:
+            if start_date is not None:
+                results = [event for event in results if event.date_time >= start_date]
+            if end_date is not None:
+                results = [event for event in results if event.date_time <= end_date]
+        trimmed_name = name.strip().lower() if name else ""
+        if trimmed_name:
+            results = [event for event in results if trimmed_name in event.name.lower()]
+        return sorted(results, key=lambda event: (event.date_time, event.id))
+
 
 class FakeBookingRepository:
     """Minimal in-memory booking lookup for EventService.delete_event."""

@@ -85,8 +85,12 @@ class FakeEventRepository:
         self,
         *,
         name: str | None = None,
+        venue: str | None = None,
+        category: EventCategory | None = None,
         start_date: datetime | None = None,
         end_date: datetime | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         now: datetime,
     ) -> list[Event]:
         results = self._events
@@ -100,6 +104,15 @@ class FakeEventRepository:
         trimmed_name = name.strip().lower() if name else ""
         if trimmed_name:
             results = [event for event in results if trimmed_name in event.name.lower()]
+        trimmed_venue = venue.strip().lower() if venue else ""
+        if trimmed_venue:
+            results = [event for event in results if trimmed_venue in event.venue.lower()]
+        if category is not None:
+            results = [event for event in results if event.category == category]
+        if min_price is not None:
+            results = [event for event in results if event.ticket_price >= min_price]
+        if max_price is not None:
+            results = [event for event in results if event.ticket_price <= max_price]
         return sorted(results, key=lambda event: (event.date_time, event.id))
 
 

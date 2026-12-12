@@ -1,5 +1,7 @@
 """Event API endpoints (`/api/events/*`)."""
 
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import AwareDatetime
 
@@ -10,6 +12,7 @@ from app.api.dependencies import (
     require_admin,
 )
 from app.models.event import Event
+from app.models.types import EventCategory
 from app.models.user import User
 from app.schemas.common import DeleteResponse
 from app.schemas.event import (
@@ -58,15 +61,23 @@ def list_upcoming_events(
 @router.get("/search", response_model=list[EventResponse], status_code=status.HTTP_200_OK)
 def search_events(
     name: str | None = Query(default=None),
+    venue: str | None = Query(default=None),
+    category: EventCategory | None = Query(default=None),
     start_date: AwareDatetime | None = Query(default=None),
     end_date: AwareDatetime | None = Query(default=None),
+    min_price: Decimal | None = Query(default=None),
+    max_price: Decimal | None = Query(default=None),
     event_service: EventService = Depends(get_event_service),
 ) -> list[EventResponse]:
     """Search events (Public), defaulting to upcoming unless dates are provided."""
     events = event_service.search_events(
         name=name,
+        venue=venue,
+        category=category,
         start_date=start_date,
         end_date=end_date,
+        min_price=min_price,
+        max_price=max_price,
     )
     return [_to_event_response(event) for event in events]
 

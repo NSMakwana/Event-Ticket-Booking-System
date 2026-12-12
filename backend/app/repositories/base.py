@@ -80,8 +80,12 @@ class EventRepositoryProtocol(Protocol):
         self,
         *,
         name: str | None = None,
+        venue: str | None = None,
+        category: EventCategory | None = None,
         start_date: datetime | None = None,
         end_date: datetime | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         now: datetime,
     ) -> list[Event]:
         """Search events matching filters, defaulting to upcoming when no date bounds given."""

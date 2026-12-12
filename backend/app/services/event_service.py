@@ -163,15 +163,23 @@ class EventService:
         self,
         *,
         name: str | None = None,
+        venue: str | None = None,
+        category: EventCategory | None = None,
         start_date: datetime | None = None,
         end_date: datetime | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
     ) -> list[Event]:
-        """Search events with optional name and UTC-normalized date bounds."""
+        """Search events with optional multi-filter criteria and UTC-normalized dates."""
         utc_start = self._to_utc(start_date) if start_date is not None else None
         utc_end = self._to_utc(end_date) if end_date is not None else None
         return self._event_repo.search(
             name=name,
+            venue=venue,
+            category=category,
             start_date=utc_start,
             end_date=utc_end,
+            min_price=min_price,
+            max_price=max_price,
             now=self._clock(),
         )

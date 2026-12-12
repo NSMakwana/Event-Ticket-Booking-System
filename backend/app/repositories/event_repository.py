@@ -117,11 +117,15 @@ class SQLAlchemyEventRepository:
         self,
         *,
         name: str | None = None,
+        venue: str | None = None,
+        category: EventCategory | None = None,
         start_date: datetime | None = None,
         end_date: datetime | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         now: datetime,
     ) -> list[Event]:
-        """Filter events by optional name/date bounds, defaulting to upcoming events."""
+        """Filter events by all supplied criteria, defaulting to upcoming events."""
         stmt = select(Event)
         if start_date is None and end_date is None:
             stmt = stmt.where(Event.date_time > now)
@@ -130,8 +134,15 @@ class SQLAlchemyEventRepository:
                 stmt = stmt.where(Event.date_time >= start_date)
             if end_date is not None:
                 stmt = stmt.where(Event.date_time <= end_date)
-        trimmed_name = name.strip() if name else ""
-        if trimmed_name:
-            stmt = stmt.where(Event.name.ilike(f"%{trimmed_name}%"))
+        for column, raw_text in ((Event.name, name), (Event.venue, venue)):
+            trimmed = raw_text.strip() if raw_text else ""
+            if trimmed:
+                stmt = stmt.where(column.ilike(f"%{trimmed}%"))
+        if category is not None:
+            stmt = stmt.where(Event.category == category)
+        if min_price is not None:
+            stmt = stmt.where(Event.ticket_price >= min_price)
+        if max_price is not None:
+            stmt = stmt.where(Event.ticket_price <= max_price)
         stmt = stmt.order_by(Event.date_time.asc(), Event.id.asc())
         return list(self._db.scalars(stmt).all())

@@ -43,3 +43,10 @@ class ValidationBusinessError(DomainError):
 
     def __init__(self, message: str, *, error_code: str) -> None:
         super().__init__(message, error_code=error_code, status_code=400)
+
+
+class NotFoundError(DomainError):
+    """Raised when a requested resource does not exist (HTTP 404)."""
+
+    def __init__(self, message: str, *, error_code: str) -> None:
+        super().__init__(message, error_code=error_code, status_code=404)

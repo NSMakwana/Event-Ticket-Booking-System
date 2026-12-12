@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from app.core.exceptions import ConflictError, ValidationBusinessError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationBusinessError
 from app.models.event import Event
 from app.models.types import EventCategory
 from app.repositories.base import EventRepositoryProtocol
@@ -31,6 +31,13 @@ class EventService:
         self._event_repo = event_repo
         self._clock = clock
 
+    def _ensure_future_datetime(
+        self, target_dt: datetime, now: datetime, message: str
+    ) -> None:
+        """Reject timestamps at or before `now` with 400 EVENT_IN_PAST."""
+        if target_dt.astimezone(timezone.utc) <= now:
+            raise ValidationBusinessError(message, error_code="EVENT_IN_PAST")
+
     def _ensure_unique_code(
         self, trimmed_code: str, *, exclude_event_id: int | None = None
     ) -> None:
@@ -56,11 +63,9 @@ class EventService:
         """Persist a new event with trimmed fields and UTC-normalized timestamp."""
         now = self._clock()
         utc_date_time = date_time.astimezone(timezone.utc)
-        if utc_date_time <= now:
-            raise ValidationBusinessError(
-                "Event date_time must be in the future.",
-                error_code="EVENT_IN_PAST",
-            )
+        self._ensure_future_datetime(
+            utc_date_time, now, "Event date_time must be in the future."
+        )
         trimmed_code = event_code.strip()
         self._ensure_unique_code(trimmed_code)
         return self._event_repo.create(
@@ -87,19 +92,25 @@ class EventService:
         ticket_price: Decimal,
         seats_available: int,
     ) -> Event:
-        """Update an existing event while enforcing unique `event_code` (excluding self)."""
+        """Update an upcoming event while enforcing temporal bounds and unique `event_code`."""
         event = self._event_repo.get_by_id(event_id)
         if event is None:
-            raise ValueError("Event not found.")
+            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+
+        now = self._clock()
+        utc_date_time = date_time.astimezone(timezone.utc)
+        past_msg = "Past events cannot be modified and date_time must be in the future."
+        self._ensure_future_datetime(event.date_time, now, past_msg)
+        self._ensure_future_datetime(utc_date_time, now, past_msg)
+
         trimmed_code = event_code.strip()
         self._ensure_unique_code(trimmed_code, exclude_event_id=event_id)
 
-        now = self._clock()
         event.event_code = trimmed_code
         event.name = name.strip()
         event.venue = venue.strip()
         event.category = category
-        event.date_time = date_time.astimezone(timezone.utc)
+        event.date_time = utc_date_time
         event.ticket_price = _quantize_price(ticket_price)
         event.seats_available = seats_available
         event.updated_at = now

@@ -3,7 +3,15 @@
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, PlainSerializer
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    PlainSerializer,
+    field_validator,
+)
 
 from app.models.types import UserRole
 
@@ -35,8 +43,16 @@ class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: NormalizedEmail
-    full_name: TrimmedStr
-    password: str
+    full_name: TrimmedStr = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _reject_whitespace_only_password(cls, value: str) -> str:
+        """Reject passwords composed exclusively of whitespace characters."""
+        if not value.strip():
+            raise ValueError("Password must contain non-whitespace characters.")
+        return value
 
 
 class UserResponse(BaseModel):

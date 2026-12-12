@@ -190,3 +190,49 @@ def test_create_event_rejects_excess_price_decimals_bool_seats_or_invalid_catego
     assert isinstance(data["detail"], str)
     assert isinstance(data["errors"], list)
     assert len(data["errors"]) >= 1
+
+
+def test_create_event_rejects_duplicate_event_code_case_insensitively_with_409(
+    client, db_session
+):
+    """POST /api/events rejects duplicate event_code (case-insensitive) with 409."""
+    headers = _admin_headers(db_session)
+    future_iso = (
+        (datetime.now(timezone.utc) + timedelta(days=7))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    first_resp = client.post(
+        "/api/events",
+        json={
+            "event_code": "EVT-2027-001",
+            "name": "First Concert",
+            "venue": "Arena A",
+            "category": "concert",
+            "date_time": future_iso,
+            "ticket_price": 40.0,
+            "seats_available": 100,
+        },
+        headers=headers,
+    )
+    assert first_resp.status_code == 201
+
+    dup_resp = client.post(
+        "/api/events",
+        json={
+            "event_code": "  evt-2027-001  ",
+            "name": "Second Concert",
+            "venue": "Arena B",
+            "category": "concert",
+            "date_time": future_iso,
+            "ticket_price": 55.0,
+            "seats_available": 80,
+        },
+        headers=headers,
+    )
+
+    assert dup_resp.status_code == 409
+    data = dup_resp.json()
+    assert data["error_code"] == "DUPLICATE_EVENT_CODE"
+    assert isinstance(data["detail"], str)
+    assert len(data["detail"]) > 0

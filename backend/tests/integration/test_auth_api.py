@@ -147,3 +147,35 @@ def test_login_matches_email_case_insensitively_and_issues_hs256_jwt(client):
     assert isinstance(claims["iat"], int)
     assert isinstance(claims["exp"], int)
     assert claims["exp"] > claims["iat"]
+
+
+def test_login_returns_identical_401_for_unknown_email_and_wrong_password(client):
+    """POST /api/auth/login returns identical 401 INVALID_CREDENTIALS for unknown email and wrong password."""
+    register_response = client.post(
+        "/api/auth/register",
+        json={
+            "email": "alice@example.com",
+            "full_name": "Alice Smith",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert register_response.status_code == 201
+
+    unknown_email_resp = client.post(
+        "/api/auth/login",
+        json={"email": "nobody@example.com", "password": "StrongPassword123!"},
+    )
+    wrong_pw_resp = client.post(
+        "/api/auth/login",
+        json={"email": "alice@example.com", "password": "WrongPassword999!"},
+    )
+
+    assert unknown_email_resp.status_code == 401
+    assert wrong_pw_resp.status_code == 401
+    unknown_body = unknown_email_resp.json()
+    wrong_pw_body = wrong_pw_resp.json()
+    assert unknown_body["error_code"] == "INVALID_CREDENTIALS"
+    assert wrong_pw_body["error_code"] == "INVALID_CREDENTIALS"
+    assert isinstance(unknown_body["detail"], str)
+    assert len(unknown_body["detail"]) > 0
+    assert unknown_body == wrong_pw_body

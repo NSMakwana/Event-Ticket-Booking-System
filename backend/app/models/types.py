@@ -24,6 +24,13 @@ class EventCategory(str, Enum):
     THEATRE = "theatre"
 
 
+class BookingStatus(str, Enum):
+    """Supported booking lifecycle states per specs/01-domain-and-rules.md."""
+
+    CONFIRMED = "confirmed"
+    CANCELLED = "cancelled"
+
+
 class UTCDateTime(TypeDecorator[datetime]):
     """Store datetimes as UTC and hydrate naive SQLite reads with timezone.utc."""
 

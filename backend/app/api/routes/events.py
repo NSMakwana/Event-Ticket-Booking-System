@@ -9,6 +9,7 @@ from app.api.dependencies import (
     require_admin,
 )
 from app.models.user import User
+from app.schemas.common import DeleteResponse
 from app.schemas.event import (
     AddSeatsRequest,
     EventCreateRequest,
@@ -66,13 +67,15 @@ def update_event(
     return EventResponse.model_validate(updated)
 
 
-@router.delete("/{event_id}", status_code=status.HTTP_200_OK)
+@router.delete("/{event_id}", response_model=DeleteResponse, status_code=status.HTTP_200_OK)
 def delete_event(
     event_id: PositiveId,
     _admin: User = Depends(require_admin),
-) -> dict[str, object]:
-    """Delete an event (Admin Only; logic pending TDD)."""
-    return {"id": event_id}
+    event_service: EventService = Depends(get_event_service),
+) -> DeleteResponse:
+    """Delete an event if it has no bookings (Admin Only)."""
+    event_service.delete_event(event_id=event_id)
+    return DeleteResponse(message="Event deleted successfully", id=event_id)
 
 
 @router.post(

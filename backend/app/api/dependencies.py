@@ -11,6 +11,7 @@ from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
 from app.models.types import UserRole
 from app.models.user import User
+from app.repositories.booking_repository import SQLAlchemyBookingRepository
 from app.repositories.event_repository import SQLAlchemyEventRepository
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
@@ -33,7 +34,10 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
 
 def get_event_service(db: Session = Depends(get_db)) -> EventService:
     """Construct an `EventService` bound to the request database session."""
-    return EventService(event_repo=SQLAlchemyEventRepository(db))
+    return EventService(
+        event_repo=SQLAlchemyEventRepository(db),
+        booking_repo=SQLAlchemyBookingRepository(db),
+    )
 
 
 def get_current_user(

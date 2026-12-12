@@ -65,6 +65,9 @@ class FakeEventRepository:
         event.updated_at = now
         return event
 
+    def delete(self, event: Event) -> None:
+        self._events = [item for item in self._events if item.id != event.id]
+
 
 def test_event_service_create_trims_strings_converts_utc_and_rounds_price_half_up():
     """EventService.create_event trims text, normalizes to UTC, and quantizes price HALF_UP."""

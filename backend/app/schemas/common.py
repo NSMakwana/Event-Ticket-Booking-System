@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 import math
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator, EmailStr, Field, PlainSerializer, StrictInt
+from pydantic import BaseModel, BeforeValidator, EmailStr, Field, PlainSerializer, StrictInt
 
 
 def normalize_email(value: Any) -> Any:
@@ -64,3 +64,10 @@ DecimalPriceOut = Annotated[
     Decimal,
     PlainSerializer(lambda v: float(round(v, 2)), return_type=float),
 ]
+
+
+class DeleteResponse(BaseModel):
+    """Standard deletion confirmation payload."""
+
+    message: str
+    id: int

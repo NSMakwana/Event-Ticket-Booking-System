@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from app.core.exceptions import ConflictError, NotFoundError, ValidationBusinessError
 from app.models.event import Event
 from app.models.types import EventCategory
-from app.repositories.base import EventRepositoryProtocol
+from app.repositories.base import BookingRepositoryProtocol, EventRepositoryProtocol
 
 
 def _utc_now() -> datetime:
@@ -26,9 +26,11 @@ class EventService:
     def __init__(
         self,
         event_repo: EventRepositoryProtocol,
+        booking_repo: BookingRepositoryProtocol | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._event_repo = event_repo
+        self._booking_repo = booking_repo
         self._clock = clock
 
     def _ensure_future_datetime(
@@ -128,3 +130,15 @@ class EventService:
             "Cannot add seats to an event that has already started or passed.",
             error_code="EVENT_IN_PAST",
         )
+
+    def delete_event(self, *, event_id: int) -> None:
+        """Delete an event if no bookings reference it."""
+        event = self._event_repo.get_by_id(event_id)
+        if event is None:
+            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        if self._booking_repo is not None and self._booking_repo.exists_for_event(event_id):
+            raise ConflictError(
+                "Cannot delete an event that has existing bookings.",
+                error_code="EVENT_HAS_BOOKINGS",
+            )
+        self._event_repo.delete(event)

@@ -67,3 +67,15 @@ class EventRepositoryProtocol(Protocol):
     def add_seats(self, *, event_id: int, seats: int, now: datetime) -> Event | None:
         """Atomically increment seats on an upcoming event, or return None."""
         ...
+
+    def delete(self, event: Event) -> None:
+        """Delete an existing `Event` entity."""
+        ...
+
+
+class BookingRepositoryProtocol(Protocol):
+    """Persistence boundary for `Booking` entities."""
+
+    def exists_for_event(self, event_id: int) -> bool:
+        """Return True if any booking row references `event_id`."""
+        ...

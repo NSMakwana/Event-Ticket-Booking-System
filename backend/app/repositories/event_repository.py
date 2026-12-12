@@ -91,3 +91,15 @@ class SQLAlchemyEventRepository:
         self._db.commit()
         self._db.expire_all()
         return self.get_by_id(event_id)
+
+    def delete(self, event: Event) -> None:
+        """Delete an event row, raising ConflictError if bookings reference it."""
+        self._db.delete(event)
+        try:
+            self._db.commit()
+        except IntegrityError as exc:
+            self._db.rollback()
+            raise ConflictError(
+                "Cannot delete an event that has existing bookings.",
+                error_code="EVENT_HAS_BOOKINGS",
+            ) from exc

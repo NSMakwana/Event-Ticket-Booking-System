@@ -46,6 +46,14 @@ def create_event(
     return _to_event_response(event)
 
 
+@router.get("", response_model=list[EventResponse], status_code=status.HTTP_200_OK)
+def list_upcoming_events(
+    event_service: EventService = Depends(get_event_service),
+) -> list[EventResponse]:
+    """List upcoming events only (Public)."""
+    return [_to_event_response(event) for event in event_service.list_upcoming()]
+
+
 @router.get("/search", status_code=status.HTTP_200_OK)
 def search_events() -> list[dict[str, object]]:
     """Search events (Public; filters and query logic pending TDD)."""

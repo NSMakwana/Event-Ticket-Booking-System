@@ -72,6 +72,10 @@ class EventRepositoryProtocol(Protocol):
         """Delete an existing `Event` entity."""
         ...
 
+    def list_upcoming(self, *, now: datetime) -> list[Event]:
+        """Return upcoming events (`date_time > now`) sorted ascending by `date_time, id`."""
+        ...
+
 
 class BookingRepositoryProtocol(Protocol):
     """Persistence boundary for `Booking` entities."""

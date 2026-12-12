@@ -103,3 +103,12 @@ class SQLAlchemyEventRepository:
                 "Cannot delete an event that has existing bookings.",
                 error_code="EVENT_HAS_BOOKINGS",
             ) from exc
+
+    def list_upcoming(self, *, now: datetime) -> list[Event]:
+        """Return upcoming events (`date_time > now`) ordered by `date_time ASC, id ASC`."""
+        stmt = (
+            select(Event)
+            .where(Event.date_time > now)
+            .order_by(Event.date_time.asc(), Event.id.asc())
+        )
+        return list(self._db.scalars(stmt).all())

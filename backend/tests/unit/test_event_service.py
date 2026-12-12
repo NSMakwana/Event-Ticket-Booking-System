@@ -75,6 +75,12 @@ class FakeEventRepository:
     def delete(self, event: Event) -> None:
         self._events = [item for item in self._events if item.id != event.id]
 
+    def list_upcoming(self, *, now: datetime) -> list[Event]:
+        return sorted(
+            (event for event in self._events if event.date_time > now),
+            key=lambda event: (event.date_time, event.id),
+        )
+
 
 class FakeBookingRepository:
     """Minimal in-memory booking lookup for EventService.delete_event."""

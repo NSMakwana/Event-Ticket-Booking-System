@@ -154,3 +154,7 @@ class EventService:
                 error_code="EVENT_HAS_BOOKINGS",
             )
         self._event_repo.delete(event)
+
+    def list_upcoming(self) -> list[Event]:
+        """List all upcoming events ordered ascending by start time and ID."""
+        return self._event_repo.list_upcoming(now=self._clock())

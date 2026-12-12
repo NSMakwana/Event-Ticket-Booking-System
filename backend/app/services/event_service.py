@@ -33,12 +33,29 @@ class EventService:
         self._booking_repo = booking_repo
         self._clock = clock
 
+    def _get_event_or_raise(self, event_id: int) -> Event:
+        """Return an event or raise the standard not-found domain error."""
+        event = self._event_repo.get_by_id(event_id)
+        if event is None:
+            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        return event
+
+    def _to_utc(self, value: datetime) -> datetime:
+        """Normalize a service timestamp to timezone-aware UTC."""
+        return value.astimezone(timezone.utc)
+
     def _ensure_future_datetime(
         self, target_dt: datetime, now: datetime, message: str
     ) -> None:
         """Reject timestamps at or before `now` with 400 EVENT_IN_PAST."""
-        if target_dt.astimezone(timezone.utc) <= now:
+        if self._to_utc(target_dt) <= now:
             raise ValidationBusinessError(message, error_code="EVENT_IN_PAST")
+
+    def _ensure_upcoming_event(
+        self, event: Event, now: datetime, message: str
+    ) -> None:
+        """Reject an event that has already started or passed."""
+        self._ensure_future_datetime(event.date_time, now, message)
 
     def _ensure_unique_code(
         self, trimmed_code: str, *, exclude_event_id: int | None = None
@@ -64,7 +81,7 @@ class EventService:
     ) -> Event:
         """Persist a new event with trimmed fields and UTC-normalized timestamp."""
         now = self._clock()
-        utc_date_time = date_time.astimezone(timezone.utc)
+        utc_date_time = self._to_utc(date_time)
         self._ensure_future_datetime(
             utc_date_time, now, "Event date_time must be in the future."
         )
@@ -95,14 +112,12 @@ class EventService:
         seats_available: int,
     ) -> Event:
         """Update an upcoming event while enforcing temporal bounds and unique `event_code`."""
-        event = self._event_repo.get_by_id(event_id)
-        if event is None:
-            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        event = self._get_event_or_raise(event_id)
 
         now = self._clock()
-        utc_date_time = date_time.astimezone(timezone.utc)
+        utc_date_time = self._to_utc(date_time)
         past_msg = "Past events cannot be modified and date_time must be in the future."
-        self._ensure_future_datetime(event.date_time, now, past_msg)
+        self._ensure_upcoming_event(event, now, past_msg)
         self._ensure_future_datetime(utc_date_time, now, past_msg)
 
         trimmed_code = event_code.strip()
@@ -124,8 +139,7 @@ class EventService:
         updated = self._event_repo.add_seats(event_id=event_id, seats=seats, now=now)
         if updated is not None:
             return updated
-        if self._event_repo.get_by_id(event_id) is None:
-            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        self._get_event_or_raise(event_id)
         raise ValidationBusinessError(
             "Cannot add seats to an event that has already started or passed.",
             error_code="EVENT_IN_PAST",
@@ -133,9 +147,7 @@ class EventService:
 
     def delete_event(self, *, event_id: int) -> None:
         """Delete an event if no bookings reference it."""
-        event = self._event_repo.get_by_id(event_id)
-        if event is None:
-            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        event = self._get_event_or_raise(event_id)
         if self._booking_repo is not None and self._booking_repo.exists_for_event(event_id):
             raise ConflictError(
                 "Cannot delete an event that has existing bookings.",

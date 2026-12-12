@@ -18,19 +18,8 @@ class SQLAlchemyEventRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
 
-    def get_by_id(self, event_id: int) -> Event | None:
-        """Fetch an event by primary key."""
-        return self._db.get(Event, event_id)
-
-    def get_by_code(self, event_code: str) -> Event | None:
-        """Fetch an event matching `event_code` case-insensitively."""
-        stmt = select(Event).where(
-            func.lower(Event.event_code) == event_code.strip().lower()
-        )
-        return self._db.scalar(stmt)
-
-    def _commit_and_refresh(self, event: Event) -> Event:
-        """Commit staged changes and handle duplicate event_code conflicts."""
+    def _commit_or_raise_duplicate_code(self, event: Event) -> Event:
+        """Commit an event change and map integrity failures to duplicate code."""
         self._db.add(event)
         try:
             self._db.commit()
@@ -42,6 +31,17 @@ class SQLAlchemyEventRepository:
             ) from exc
         self._db.refresh(event)
         return event
+
+    def get_by_id(self, event_id: int) -> Event | None:
+        """Fetch an event by primary key."""
+        return self._db.get(Event, event_id)
+
+    def get_by_code(self, event_code: str) -> Event | None:
+        """Fetch an event matching `event_code` case-insensitively."""
+        stmt = select(Event).where(
+            func.lower(Event.event_code) == event_code.strip().lower()
+        )
+        return self._db.scalar(stmt)
 
     def create(
         self,
@@ -68,21 +68,21 @@ class SQLAlchemyEventRepository:
             created_at=created_at,
             updated_at=updated_at,
         )
-        return self._commit_and_refresh(event)
+        return self._commit_or_raise_duplicate_code(event)
 
     def save(self, event: Event) -> Event:
         """Commit modifications to an existing `Event` row."""
-        return self._commit_and_refresh(event)
+        return self._commit_or_raise_duplicate_code(event)
 
     def add_seats(self, *, event_id: int, seats: int, now: datetime) -> Event | None:
         """Atomically increment `seats_available` if the event is still upcoming."""
-        stmt = (
-            update(Event)
-            .where(Event.id == event_id, Event.date_time > now)
-            .values(
-                seats_available=Event.seats_available + seats,
-                updated_at=now,
-            )
+        upcoming_event = update(Event).where(
+            Event.id == event_id,
+            Event.date_time > now,
+        )
+        stmt = upcoming_event.values(
+            seats_available=Event.seats_available + seats,
+            updated_at=now,
         )
         result = self._db.execute(stmt)
         if result.rowcount == 0:

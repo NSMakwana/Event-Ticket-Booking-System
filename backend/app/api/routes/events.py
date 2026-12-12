@@ -8,6 +8,7 @@ from app.api.dependencies import (
     get_event_service,
     require_admin,
 )
+from app.models.event import Event
 from app.models.user import User
 from app.schemas.common import DeleteResponse
 from app.schemas.event import (
@@ -19,6 +20,11 @@ from app.schemas.event import (
 from app.services.event_service import EventService
 
 router = APIRouter(prefix="/events", tags=["events"])
+
+
+def _to_event_response(event: Event) -> EventResponse:
+    """Convert an event ORM model to the public event response schema."""
+    return EventResponse.model_validate(event)
 
 
 @router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
@@ -37,7 +43,7 @@ def create_event(
         ticket_price=payload.ticket_price,
         seats_available=payload.seats_available,
     )
-    return EventResponse.model_validate(event)
+    return _to_event_response(event)
 
 
 @router.get("/search", status_code=status.HTTP_200_OK)
@@ -64,7 +70,7 @@ def update_event(
         ticket_price=payload.ticket_price,
         seats_available=payload.seats_available,
     )
-    return EventResponse.model_validate(updated)
+    return _to_event_response(updated)
 
 
 @router.delete("/{event_id}", response_model=DeleteResponse, status_code=status.HTTP_200_OK)
@@ -91,7 +97,7 @@ def add_seats(
 ) -> EventResponse:
     """Atomically add seats to an upcoming event (Admin Only)."""
     updated = event_service.add_seats(event_id=event_id, seats=payload.seats)
-    return EventResponse.model_validate(updated)
+    return _to_event_response(updated)
 
 
 @router.post("/{event_id}/book", status_code=status.HTTP_201_CREATED)

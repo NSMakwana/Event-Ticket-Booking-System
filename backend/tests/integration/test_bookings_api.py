@@ -145,3 +145,101 @@ def test_book_rejects_missing_event_with_404_and_past_event_with_400(
         assert persisted is not None
         assert persisted.seats_available == 10
         assert db_session.scalar(select(Booking.id).limit(1)) is None
+
+
+def test_book_rejects_over_capacity_or_sold_out_with_409_and_allows_exact_last_seats(
+    client, db_session, standard_user, user_auth_headers
+):
+    """POST /api/events/:id/book rejects > seats_available (409), allows exact last seats (201), and rejects sold-out (409)."""
+    from app.api.dependencies import get_booking_service
+    from app.services.booking_service import BookingService
+
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+    event = Event(
+        event_code="EVT-CAP-01",
+        name="Intimate Acoustic Night",
+        venue="Jazz Lounge",
+        category=EventCategory.CONCERT,
+        date_time=fixed_now + timedelta(days=5),
+        ticket_price=Decimal("25.00"),
+        seats_available=3,
+        created_at=fixed_now - timedelta(days=1),
+        updated_at=fixed_now - timedelta(days=1),
+    )
+    db_session.add(event)
+    db_session.commit()
+    db_session.refresh(event)
+
+    def _override_booking_service(db: Session = Depends(get_db)) -> BookingService:
+        return BookingService(
+            event_repo=SQLAlchemyEventRepository(db),
+            booking_repo=SQLAlchemyBookingRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    app.dependency_overrides[get_booking_service] = _override_booking_service
+    try:
+        over_resp = client.post(
+            f"/api/events/{event.id}/book",
+            json={"tickets": 4},
+            headers=user_auth_headers,
+        )
+        assert over_resp.status_code == 409
+        over_data = over_resp.json()
+        assert over_data["error_code"] == "INSUFFICIENT_SEATS"
+        assert isinstance(over_data["detail"], str) and len(over_data["detail"]) > 0
+
+        db_session.expire_all()
+        assert db_session.get(Event, event.id).seats_available == 3
+        assert db_session.scalar(select(Booking.id).limit(1)) is None
+
+        exact_resp = client.post(
+            f"/api/events/{event.id}/book",
+            json={"tickets": 3},
+            headers=user_auth_headers,
+        )
+        assert exact_resp.status_code == 201
+        exact_data = exact_resp.json()
+        assert isinstance(exact_data["id"], int) and exact_data["id"] >= 1
+        assert exact_data["user_id"] == standard_user.id
+        assert exact_data["event_id"] == event.id
+        assert exact_data["tickets"] == 3
+        assert exact_data["unit_price"] == 25.0
+        assert exact_data["total_price"] == 75.0
+        assert exact_data["booked_at"] == fixed_now.isoformat().replace("+00:00", "Z")
+        assert exact_data["status"] == "confirmed"
+        assert exact_data["cancelled_at"] is None
+        assert exact_data["user"] == {
+            "id": standard_user.id,
+            "email": standard_user.email,
+            "full_name": standard_user.full_name,
+        }
+        assert exact_data["event"] == {
+            "id": event.id,
+            "event_code": "EVT-CAP-01",
+            "name": "Intimate Acoustic Night",
+            "venue": "Jazz Lounge",
+            "category": "concert",
+            "date_time": (fixed_now + timedelta(days=5))
+            .isoformat()
+            .replace("+00:00", "Z"),
+            "ticket_price": 25.0,
+        }
+
+        db_session.expire_all()
+        assert db_session.get(Event, event.id).seats_available == 0
+
+        sold_out_resp = client.post(
+            f"/api/events/{event.id}/book",
+            json={"tickets": 1},
+            headers=user_auth_headers,
+        )
+        assert sold_out_resp.status_code == 409
+        sold_out_data = sold_out_resp.json()
+        assert sold_out_data["error_code"] == "INSUFFICIENT_SEATS"
+        assert isinstance(sold_out_data["detail"], str) and len(sold_out_data["detail"]) > 0
+
+        db_session.expire_all()
+        assert db_session.get(Event, event.id).seats_available == 0
+    finally:
+        app.dependency_overrides.pop(get_booking_service, None)

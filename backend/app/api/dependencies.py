@@ -15,6 +15,7 @@ from app.repositories.booking_repository import SQLAlchemyBookingRepository
 from app.repositories.event_repository import SQLAlchemyEventRepository
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
+from app.services.booking_service import BookingService
 from app.services.event_service import EventService
 
 PositiveId = Annotated[int, Path(ge=1)]
@@ -35,6 +36,14 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
 def get_event_service(db: Session = Depends(get_db)) -> EventService:
     """Construct an `EventService` bound to the request database session."""
     return EventService(
+        event_repo=SQLAlchemyEventRepository(db),
+        booking_repo=SQLAlchemyBookingRepository(db),
+    )
+
+
+def get_booking_service(db: Session = Depends(get_db)) -> BookingService:
+    """Construct a `BookingService` bound to the request database session."""
+    return BookingService(
         event_repo=SQLAlchemyEventRepository(db),
         booking_repo=SQLAlchemyBookingRepository(db),
     )

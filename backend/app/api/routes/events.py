@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.api.dependencies import (
     PositiveId,
+    get_booking_service,
     get_current_user,
     get_event_service,
     require_admin,
@@ -21,6 +22,7 @@ from app.schemas.event import (
     EventSearchParams,
     EventUpdateRequest,
 )
+from app.services.booking_service import BookingService
 from app.services.event_service import EventService
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -128,7 +130,12 @@ def add_seats(
 def book_event(
     event_id: PositiveId,
     payload: BookingCreateRequest,
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
+    booking_service: BookingService = Depends(get_booking_service),
 ) -> dict[str, object]:
-    """Book tickets for an event (Authenticated User; service logic pending TDD)."""
-    return {"event_id": event_id, "tickets": payload.tickets}
+    """Book tickets for an upcoming event (Authenticated User)."""
+    return booking_service.book_tickets(
+        user_id=current_user.id,
+        event_id=event_id,
+        tickets=payload.tickets,
+    )

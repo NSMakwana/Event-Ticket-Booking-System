@@ -15,6 +15,13 @@ class FakeEventRepository:
         self._events: list[Event] = []
         self._next_id = 1
 
+    def get_by_code(self, event_code: str) -> Event | None:
+        target = event_code.strip().lower()
+        return next(
+            (event for event in self._events if event.event_code.lower() == target),
+            None,
+        )
+
     def create(
         self,
         *,

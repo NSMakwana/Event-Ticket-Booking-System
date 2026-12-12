@@ -36,6 +36,10 @@ class UserRepositoryProtocol(Protocol):
 class EventRepositoryProtocol(Protocol):
     """Persistence boundary for `Event` entities."""
 
+    def get_by_code(self, event_code: str) -> Event | None:
+        """Return an `Event` matching event_code case-insensitively, or None."""
+        ...
+
     def create(
         self,
         *,

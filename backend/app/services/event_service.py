@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from app.core.exceptions import ValidationBusinessError
+from app.core.exceptions import ConflictError, ValidationBusinessError
 from app.models.event import Event
 from app.models.types import EventCategory
 from app.repositories.base import EventRepositoryProtocol
@@ -45,11 +45,17 @@ class EventService:
                 "Event date_time must be in the future.",
                 error_code="EVENT_IN_PAST",
             )
+        trimmed_code = event_code.strip()
+        if self._event_repo.get_by_code(trimmed_code) is not None:
+            raise ConflictError(
+                "An event with this event_code already exists.",
+                error_code="DUPLICATE_EVENT_CODE",
+            )
         normalized_price = Decimal(ticket_price).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
         return self._event_repo.create(
-            event_code=event_code.strip(),
+            event_code=trimmed_code,
             name=name.strip(),
             venue=venue.strip(),
             category=category,

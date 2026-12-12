@@ -4,12 +4,14 @@ from fastapi import APIRouter, Depends, status
 
 from app.api.dependencies import PositiveId, get_current_user, require_admin
 from app.models.user import User
+from app.schemas.event import EventCreateRequest
 
 router = APIRouter(prefix="/events", tags=["events"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_event(
+    _payload: EventCreateRequest,
     _admin: User = Depends(require_admin),
 ) -> dict[str, object]:
     """Create a new event (Admin Only; body/logic pending TDD)."""

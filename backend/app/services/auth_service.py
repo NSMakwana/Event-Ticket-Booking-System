@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 
 from app.core.exceptions import ConflictError
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.types import UserRole
 from app.models.user import User
 from app.repositories.base import UserRepositoryProtocol
@@ -22,10 +22,14 @@ class AuthService:
         self,
         user_repo: UserRepositoryProtocol,
         password_hasher: Callable[[str], str] = hash_password,
+        password_verifier: Callable[[str, str], bool] = verify_password,
+        token_issuer: Callable[..., str] = create_access_token,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._user_repo = user_repo
         self._password_hasher = password_hasher
+        self._password_verifier = password_verifier
+        self._token_issuer = token_issuer
         self._clock = clock
 
     def register(self, *, email: str, full_name: str, password: str) -> User:
@@ -45,3 +49,16 @@ class AuthService:
             role=UserRole.USER,
             created_at=self._clock(),
         )
+
+    def login(self, *, email: str, password: str) -> tuple[str, User]:
+        """Authenticate an existing user and issue an HS256 JWT access token."""
+        user = self._user_repo.get_by_email(email.strip().lower())
+        if user is None or not self._password_verifier(password, user.hashed_password):
+            raise ValueError("Invalid email or password.")
+        access_token = self._token_issuer(
+            user_id=user.id,
+            email=user.email,
+            role=user.role.value,
+            now=self._clock(),
+        )
+        return access_token, user

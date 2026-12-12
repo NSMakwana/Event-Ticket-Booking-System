@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, status
 
 from app.api.dependencies import get_auth_service
-from app.schemas.auth import RegisterRequest, UserResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -25,3 +25,23 @@ def register_user(
         password=payload.password,
     )
     return UserResponse.model_validate(user)
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    status_code=status.HTTP_200_OK,
+)
+def login_user(
+    payload: LoginRequest,
+    auth_service: AuthService = Depends(get_auth_service),
+) -> TokenResponse:
+    """Authenticate credentials and issue an access token."""
+    access_token, user = auth_service.login(
+        email=payload.email,
+        password=payload.password,
+    )
+    return TokenResponse(
+        access_token=access_token,
+        user=UserResponse.model_validate(user),
+    )

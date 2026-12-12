@@ -65,3 +65,20 @@ class UserResponse(BaseModel):
     full_name: str
     role: UserRole
     created_at: UTCDateTimeStr
+
+
+class LoginRequest(BaseModel):
+    """Request payload for `POST /api/auth/login`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: NormalizedEmail
+    password: str = Field(min_length=1)
+
+
+class TokenResponse(BaseModel):
+    """Response payload for `POST /api/auth/login`."""
+
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse

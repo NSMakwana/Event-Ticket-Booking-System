@@ -2,8 +2,11 @@
 
 from datetime import datetime
 
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import ConflictError
 from app.models.types import UserRole
 from app.models.user import User
 
@@ -13,6 +16,11 @@ class SQLAlchemyUserRepository:
 
     def __init__(self, db: Session) -> None:
         self._db = db
+
+    def get_by_email(self, email: str) -> User | None:
+        """Fetch a user matching `email` case-insensitively."""
+        stmt = select(User).where(func.lower(User.email) == email.strip().lower())
+        return self._db.scalar(stmt)
 
     def create(
         self,
@@ -32,6 +40,13 @@ class SQLAlchemyUserRepository:
             created_at=created_at,
         )
         self._db.add(user)
-        self._db.commit()
+        try:
+            self._db.commit()
+        except IntegrityError as exc:
+            self._db.rollback()
+            raise ConflictError(
+                "An account with this email already exists.",
+                error_code="DUPLICATE_EMAIL",
+            ) from exc
         self._db.refresh(user)
         return user

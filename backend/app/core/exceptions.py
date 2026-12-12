@@ -1,6 +1,24 @@
-"""Domain exception hierarchy placeholder.
+"""Framework-independent domain exception hierarchy."""
 
-TODO (TDD): Implement `DomainError` subclasses (`ConflictError`, `ValidationBusinessError`,
-`NotFoundError`, `ForbiddenError`, `UnauthorizedError`) and centralized FastAPI handlers
-producing the `{"detail": ..., "error_code": ...}` error payloads defined in specs/02-api.md.
-"""
+
+class DomainError(Exception):
+    """Base domain exception translated into structured JSON HTTP errors."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str,
+        status_code: int,
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.error_code = error_code
+        self.status_code = status_code
+
+
+class ConflictError(DomainError):
+    """Raised on uniqueness, capacity, or state conflicts (HTTP 409)."""
+
+    def __init__(self, message: str, *, error_code: str) -> None:
+        super().__init__(message, error_code=error_code, status_code=409)

@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Enum as SAEnum, Integer, String
+from sqlalchemy import CheckConstraint, Enum as SAEnum, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -37,3 +37,6 @@ class User(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+Index("ix_users_email_lower", func.lower(User.email), unique=True)

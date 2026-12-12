@@ -4,6 +4,19 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.core.exceptions import DomainError
+
+
+async def domain_exception_handler(_request: Request, exc: DomainError) -> JSONResponse:
+    """Translate domain errors into standard `{"detail", "error_code"}` responses."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "detail": exc.message,
+            "error_code": exc.error_code,
+        },
+    )
+
 
 async def validation_exception_handler(
     _request: Request, exc: RequestValidationError
@@ -29,6 +42,10 @@ async def validation_exception_handler(
 
 def register_exception_handlers(application: FastAPI) -> None:
     """Attach HTTP exception handlers to the FastAPI application."""
+    application.add_exception_handler(
+        DomainError,
+        domain_exception_handler,  # type: ignore[arg-type]
+    )
     application.add_exception_handler(
         RequestValidationError,
         validation_exception_handler,  # type: ignore[arg-type]

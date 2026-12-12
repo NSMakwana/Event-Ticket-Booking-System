@@ -10,6 +10,10 @@ from app.models.user import User
 class UserRepositoryProtocol(Protocol):
     """Persistence boundary for `User` entities."""
 
+    def get_by_email(self, email: str) -> User | None:
+        """Return a `User` matching email case-insensitively, or None."""
+        ...
+
     def create(
         self,
         *,

@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from datetime import datetime, timezone
 
+from app.core.exceptions import ConflictError
 from app.core.security import hash_password
 from app.models.types import UserRole
 from app.models.user import User
@@ -30,6 +31,11 @@ class AuthService:
     def register(self, *, email: str, full_name: str, password: str) -> User:
         """Register a new standard user with normalized email and hashed password."""
         normalized_email = email.strip().lower()
+        if self._user_repo.get_by_email(normalized_email) is not None:
+            raise ConflictError(
+                "An account with this email already exists.",
+                error_code="DUPLICATE_EMAIL",
+            )
         normalized_name = full_name.strip()
         hashed_password = self._password_hasher(password)
         return self._user_repo.create(

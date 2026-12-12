@@ -236,3 +236,94 @@ def test_create_event_rejects_duplicate_event_code_case_insensitively_with_409(
     assert data["error_code"] == "DUPLICATE_EVENT_CODE"
     assert isinstance(data["detail"], str)
     assert len(data["detail"]) > 0
+
+
+def test_update_event_allows_own_event_code_but_rejects_collision_with_other_event(
+    client, db_session
+):
+    """PUT /api/events/:id permits keeping own code (any case) but rejects colliding with another event."""
+    headers = _admin_headers(db_session)
+    future_iso = (
+        (datetime.now(timezone.utc) + timedelta(days=10))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    updated_iso = (
+        (datetime.now(timezone.utc) + timedelta(days=15))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+
+    event_1 = client.post(
+        "/api/events",
+        json={
+            "event_code": "EVT-ALPHA-01",
+            "name": "Alpha Event",
+            "venue": "Hall A",
+            "category": "conference",
+            "date_time": future_iso,
+            "ticket_price": 45.0,
+            "seats_available": 100,
+        },
+        headers=headers,
+    ).json()
+
+    event_2_resp = client.post(
+        "/api/events",
+        json={
+            "event_code": "EVT-BETA-02",
+            "name": "Beta Event",
+            "venue": "Hall B",
+            "category": "sports",
+            "date_time": future_iso,
+            "ticket_price": 80.0,
+            "seats_available": 200,
+        },
+        headers=headers,
+    )
+    assert event_2_resp.status_code == 201
+
+    self_update = client.put(
+        f"/api/events/{event_1['id']}",
+        json={
+            "event_code": "  evt-alpha-01  ",
+            "name": "Updated Alpha",
+            "venue": "Grand Hall A",
+            "category": "theatre",
+            "date_time": updated_iso,
+            "ticket_price": 60.0,
+            "seats_available": 150,
+        },
+        headers=headers,
+    )
+
+    assert self_update.status_code == 200
+    updated_data = self_update.json()
+    assert updated_data["id"] == event_1["id"]
+    assert updated_data["event_code"] == "evt-alpha-01"
+    assert updated_data["name"] == "Updated Alpha"
+    assert updated_data["venue"] == "Grand Hall A"
+    assert updated_data["category"] == "theatre"
+    assert updated_data["ticket_price"] == 60.0
+    assert updated_data["seats_available"] == 150
+    assert updated_data["updated_at"].endswith("Z")
+
+    collision_update = client.put(
+        f"/api/events/{event_1['id']}",
+        json={
+            "event_code": "evt-beta-02",
+            "name": "Colliding Alpha",
+            "venue": "Grand Hall A",
+            "category": "theatre",
+            "date_time": updated_iso,
+            "ticket_price": 60.0,
+            "seats_available": 150,
+        },
+        headers=headers,
+    )
+
+    assert collision_update.status_code == 409
+    err_data = collision_update.json()
+    assert err_data["error_code"] == "DUPLICATE_EVENT_CODE"
+    assert isinstance(err_data["detail"], str)
+    assert len(err_data["detail"]) > 0

@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import pytest
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -288,3 +289,41 @@ def test_search_combines_name_venue_category_date_and_price_filters_inclusively(
     assert [item["event_code"] for item in blank_venue_resp.json()] == [
         "EVT-WRONG-VENUE"
     ]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {
+            "start_date": "2027-01-20T00:00:00Z",
+            "end_date": "2027-01-10T00:00:00Z",
+        },
+        {"min_price": 100, "max_price": 50},
+        {"start_date": "2027-01-10T00:00:00"},
+        {"end_date": "2027-01-20T00:00:00"},
+        {"min_price": -1},
+        {"max_price": -5},
+        {"category": "festival"},
+    ],
+    ids=[
+        "inverted_dates",
+        "inverted_prices",
+        "naive_start_date",
+        "naive_end_date",
+        "negative_min_price",
+        "negative_max_price",
+        "invalid_category",
+    ],
+)
+def test_search_rejects_inverted_ranges_naive_dates_or_invalid_category_with_422(
+    client, params
+):
+    """GET /api/events/search rejects invalid ranges, naive dates, negatives, and invalid categories."""
+    response = client.get("/api/events/search", params=params)
+
+    assert response.status_code == 422
+    data = response.json()
+    assert data["error_code"] == "VALIDATION_ERROR"
+    assert isinstance(data["detail"], str)
+    assert isinstance(data["errors"], list)
+    assert len(data["errors"]) >= 1

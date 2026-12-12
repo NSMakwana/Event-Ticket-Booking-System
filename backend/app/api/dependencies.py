@@ -11,8 +11,16 @@ from app.models.user import User
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
 
+from typing import NoReturn
+
 _bearer_scheme = HTTPBearer(auto_error=False)
 
+def _raise_unauthorized() -> NoReturn:
+    """Raise a standardized 401 Unauthorized domain exception."""
+    raise UnauthorizedError(
+        "Authentication credentials were not provided or are invalid.",
+        error_code="UNAUTHORIZED",
+    )
 
 def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
     """Construct an `AuthService` bound to the request database session."""
@@ -29,24 +37,17 @@ def get_current_user(
         or credentials.scheme.lower() != "bearer"
         or not credentials.credentials
     ):
-        raise UnauthorizedError(
-            "Authentication credentials were not provided or are invalid.",
-            error_code="UNAUTHORIZED",
-        )
+        _raise_unauthorized()
+        
 
     payload = decode_access_token(credentials.credentials)
     try:
         user_id = int(payload["sub"])
-    except (TypeError, ValueError) as exc:
-        raise UnauthorizedError(
-            "Authentication credentials were not provided or are invalid.",
-            error_code="UNAUTHORIZED",
-        ) from exc
+    except (TypeError, ValueError) :
+        _raise_unauthorized()       
 
     user = SQLAlchemyUserRepository(db).get_by_id(user_id)
     if user is None:
-        raise UnauthorizedError(
-            "Authentication credentials were not provided or are invalid.",
-            error_code="UNAUTHORIZED",
-        )
+        _raise_unauthorized()
+            
     return user

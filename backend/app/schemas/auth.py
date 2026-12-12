@@ -15,27 +15,7 @@ from pydantic import (
 
 from app.models.types import UserRole
 
-
-def _normalize_email(value: Any) -> Any:
-    """Trim surrounding whitespace and lowercase email strings before validation."""
-    return value.strip().lower() if isinstance(value, str) else value
-
-
-def _strip_string(value: Any) -> Any:
-    """Trim surrounding whitespace on string inputs."""
-    return value.strip() if isinstance(value, str) else value
-
-
-def _format_utc_z(value: datetime) -> str:
-    """Serialize timezone-aware datetime as UTC ISO-8601 ending in `Z`."""
-    utc_dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
-    return utc_dt.isoformat().replace("+00:00", "Z")
-
-
-NormalizedEmail = Annotated[EmailStr, BeforeValidator(_normalize_email)]
-TrimmedStr = Annotated[str, BeforeValidator(_strip_string)]
-UTCDateTimeStr = Annotated[datetime, PlainSerializer(_format_utc_z, return_type=str)]
-
+from app.schemas.common import NormalizedEmail, TrimmedStr, UTCDateTimeStr
 
 class RegisterRequest(BaseModel):
     """Request payload for `POST /api/auth/register`."""

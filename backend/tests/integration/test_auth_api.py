@@ -1,6 +1,9 @@
 """Integration tests for authentication endpoints (/api/auth/*)."""
 
+import jwt
 import pytest
+
+from app.core.config import get_settings
 
 
 def test_register_normalizes_email_assigns_user_role_and_omits_password(client):
@@ -97,3 +100,50 @@ def test_register_rejects_duplicate_email_case_insensitively_with_409(client):
     assert data["error_code"] == "DUPLICATE_EMAIL"
     assert isinstance(data["detail"], str)
     assert len(data["detail"]) > 0
+
+
+def test_login_matches_email_case_insensitively_and_issues_hs256_jwt(client):
+    """POST /api/auth/login matches email case-insensitively and returns HS256 JWT."""
+    register_response = client.post(
+        "/api/auth/register",
+        json={
+            "email": "alice@example.com",
+            "full_name": "Alice Smith",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert register_response.status_code == 201
+    registered_user = register_response.json()
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "  ALICE@EXAMPLE.COM  ",
+            "password": "StrongPassword123!",
+        },
+    )
+
+    assert login_response.status_code == 200
+    data = login_response.json()
+    assert data["token_type"] == "bearer"
+    assert isinstance(data["access_token"], str)
+    assert data["user"]["id"] == registered_user["id"]
+    assert data["user"]["email"] == "alice@example.com"
+    assert data["user"]["full_name"] == "Alice Smith"
+    assert data["user"]["role"] == "user"
+    assert "created_at" in data["user"]
+    assert "password" not in data["user"]
+    assert "hashed_password" not in data["user"]
+
+    settings = get_settings()
+    claims = jwt.decode(
+        data["access_token"],
+        settings.JWT_SECRET_KEY,
+        algorithms=[settings.JWT_ALGORITHM],
+    )
+    assert claims["sub"] == str(registered_user["id"])
+    assert claims["email"] == "alice@example.com"
+    assert claims["role"] == "user"
+    assert isinstance(claims["iat"], int)
+    assert isinstance(claims["exp"], int)
+    assert claims["exp"] > claims["iat"]

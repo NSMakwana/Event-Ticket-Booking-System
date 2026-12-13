@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,13 +82,17 @@ describe("EventsDashboardPage (/) (TDD)", () => {
         );
       });
 
-      expect(await screen.findByText("Winter Jazz Gala")).toBeInTheDocument();
-      expect(screen.getByText("EVT-2027-001")).toBeInTheDocument();
-      expect(screen.getByText(/symphony hall/i)).toBeInTheDocument();
-      expect(screen.getByText(/^concert$/i)).toBeInTheDocument();
-      expect(screen.getByText(/₹75\.50/)).toBeInTheDocument();
-      expect(screen.getByText(/200 seats available/i)).toBeInTheDocument();
-      expect(screen.getByText(/2027|2026/)).toBeInTheDocument();
+      const eventTitle = await screen.findByText("Winter Jazz Gala");
+      const eventCard = eventTitle.closest("article");
+      expect(eventCard).not.toBeNull();
+      expect(within(eventCard).getByText("EVT-2027-001")).toBeInTheDocument();
+      expect(within(eventCard).getByText(/symphony hall/i)).toBeInTheDocument();
+      expect(within(eventCard).getByText(/^concert$/i)).toBeInTheDocument();
+      expect(within(eventCard).getByText(/₹75\.50/)).toBeInTheDocument();
+      expect(within(eventCard).getByText(/200 seats available/i)).toBeInTheDocument();
+      expect(
+        within(eventCard).getByText(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i)
+      ).toBeInTheDocument();
     });
 
     it("renders clean empty state when no upcoming events exist", async () => {
@@ -160,7 +164,7 @@ describe("EventsDashboardPage (/) (TDD)", () => {
       renderDashboard();
 
       expect(await screen.findByText("Sold Out Show")).toBeInTheDocument();
-      expect(screen.getByText(/sold out/i)).toBeInTheDocument();
+      expect(screen.getByText(/^sold out$/i)).toBeInTheDocument();
       const bookBtn = screen.getByRole("button", { name: /^book$/i });
       expect(bookBtn).toBeDisabled();
     });

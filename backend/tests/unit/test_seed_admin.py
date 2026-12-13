@@ -29,9 +29,15 @@ def in_memory_db() -> Generator[Session, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def _reset_settings_cache() -> Generator[None, None, None]:
-    """Clear cached Settings before and after each test so env monkeypatches take effect."""
+def _reset_settings_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None, None, None]:
+    """Isolate `seed_admin` tests from any local `.env` file and clear cached Settings."""
+    import app.seed as seed_module
+    from app.core.config import Settings
+
     get_settings.cache_clear()
+    monkeypatch.setattr(seed_module, "get_settings", lambda: Settings(_env_file=None))
     yield
     get_settings.cache_clear()
 

@@ -147,3 +147,29 @@ def test_events_search_route_not_shadowed_by_event_id_route(client):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_cors_preflight_allows_vercel_subdomains_and_rejects_unknown_origin(client):
+    """CORSMiddleware allows any https://*.vercel.app preview/prod origin on OPTIONS preflight."""
+    allowed_origin = "https://event-ticket-preview-123.vercel.app"
+    preflight_ok = client.options(
+        "/api/events",
+        headers={
+            "Origin": allowed_origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "Authorization,Content-Type",
+        },
+    )
+    assert preflight_ok.status_code == 200
+    assert preflight_ok.headers.get("access-control-allow-origin") == allowed_origin
+    assert preflight_ok.headers.get("access-control-allow-credentials") == "true"
+
+    preflight_denied = client.options(
+        "/api/events",
+        headers={
+            "Origin": "https://untrusted.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert preflight_denied.status_code == 400
+    assert "access-control-allow-origin" not in preflight_denied.headers

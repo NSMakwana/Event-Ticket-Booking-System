@@ -1,7 +1,12 @@
 /**
- * Login view placeholder (`/login`).
- *
- * TODO (TDD): Implement login form bound to `POST /api/auth/login` with
- * `401 INVALID_CREDENTIALS` and `422` handling per specs/03-UI-behavior.md Section 2.1.
+ * Login view shell (`/login`).
+ * Form validation and `POST /api/auth/login` binding pending TDD.
  */
-export {};
+export default function LoginPage() {
+  return (
+    <section className="mx-auto max-w-md p-6">
+      <h1 className="text-2xl font-bold text-slate-900">Sign In</h1>
+      <p className="mt-2 text-sm text-slate-600">Login view shell pending TDD.</p>
+    </section>
+  );
+}

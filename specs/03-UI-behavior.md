@@ -10,27 +10,29 @@ This document defines the React + Vite + Tailwind CSS frontend routes, views, st
 
 | Route | View Name | Access Rule | Redirect / Fallback Behavior |
 | :--- | :--- | :--- | :--- |
-| `/` | Root Redirect | `Public` | Always redirects to `/events`. |
-| `/events` | Upcoming Events Dashboard | `Public` | Renders upcoming events and search/filter controls for all visitors. |
-| `/login` | Login View | `Public` (Guest preferred) | If already authenticated (`user !== null`), redirects to `/events`. |
-| `/register` | Register View | `Public` (Guest preferred) | If already authenticated (`user !== null`), redirects to `/events`. |
-| `/bookings` | My Bookings View | `Authenticated User` | If unauthenticated, redirects to `/login` preserving intended route. |
-| `/admin/events` | Admin Event Management | `Admin Only` (`role === "admin"`) | If unauthenticated -> redirects to `/login`. If `user.role !== "admin"` -> redirects to `/events` with warning toast `"Admin access required."`. |
+| `/` | Upcoming Events Dashboard | `Public` | Primary home route rendering upcoming events and search/filter controls (`EventsDashboardPage`). |
+| `/events` | Legacy Alias | `Public` | Redirects to `/`. |
+| `/login` | Login View | `Public` (Guest preferred) | If already authenticated (`user !== null`), redirects to `/`. |
+| `/register` | Register View | `Public` (Guest preferred) | If already authenticated (`user !== null`), redirects to `/`. |
+| `/my-bookings` | My Bookings View | `Authenticated User` | If unauthenticated, redirects to `/login` preserving intended route. |
+| `/bookings` | Legacy Alias | `Public` / Alias | Redirects to `/my-bookings`. |
+| `/admin` | Admin Event Management | `Admin Only` (`role === "admin"`) | If unauthenticated -> redirects to `/login`. If `user.role !== "admin"` -> redirects to `/` with warning toast `"Admin access required."`. |
+| `/admin/events` | Legacy Alias | `Public` / Alias | Redirects to `/admin`. |
 
 ### 1.2 Auth Session & HTTP Client Behavior
 
 - **Session Persistence**: Stores `access_token` (`string`) and `user` (`UserResponse` object: `{ id, email, full_name, role, created_at }`) in Auth Context + `localStorage`.
 - **Header Injection**: Every authenticated API call attaches `Authorization: Bearer <access_token>`.
 - **Session Expiry (`401`)**: For any endpoint **other than** `POST /api/auth/login`, an HTTP `401` (`UNAUTHORIZED`) clears stored auth state (`access_token`, `user`), displays `"Session expired. Please log in again."`, and redirects to `/login`.
-- **Logout**: Clears `access_token` and `user` locally and navigates to `/events` (or `/login` if currently on `/bookings` or `/admin/events`).
+- **Logout**: Clears `access_token` and `user` locally and navigates to `/` (or `/login` if currently on `/my-bookings` or `/admin`).
 
 ### 1.3 Global Navigation Bar Visibility Matrix
 
 | UI Element | Unauthenticated (`user === null`) | Standard User (`role === "user"`) | Admin (`role === "admin"`) |
 | :--- | :--- | :--- | :--- |
-| Brand / `Upcoming Events` (`/events`) | Visible | Visible | Visible |
-| `My Bookings` (`/bookings`) | Hidden | Visible | Visible |
-| `Manage Events` (`/admin/events`) | Hidden | Hidden | Visible |
+| Brand / `Upcoming Events` (`/`) | Visible | Visible | Visible |
+| `My Bookings` (`/my-bookings`) | Hidden | Visible | Visible |
+| `Manage Events` (`/admin`) | Hidden | Hidden | Visible |
 | `Login` (`/login`) & `Register` (`/register`) | Visible | Hidden | Hidden |
 | User Info (`user.full_name`, `user.role` badge) & `Logout` | Hidden | Visible | Visible |
 
@@ -47,7 +49,7 @@ This document defines the React + Vite + Tailwind CSS frontend routes, views, st
 - **Submit Button (`"Sign In"`) State**:
   - **Disabled** when `email.trim() === ""`, `password === ""`, or request is in-flight (`isSubmitting === true`, label `"Signing in..."`).
 - **Response Handling**:
-  - `200 OK`: Store `response.access_token` and `response.user`; redirect to previous protected route (if present) or `/events`.
+  - `200 OK`: Store `response.access_token` and `response.user`; redirect to previous protected route (if present) or `/`.
   - `401 INVALID_CREDENTIALS`: Display inline form error alert with `response.detail` (`"Invalid email or password."`).
   - `422 VALIDATION_ERROR`: Render `errors[]` field messages under corresponding inputs.
 
@@ -65,7 +67,7 @@ This document defines the React + Vite + Tailwind CSS frontend routes, views, st
 
 ---
 
-### 2.2 Upcoming Events Dashboard (`/events`)
+### 2.2 Upcoming Events Dashboard (`/`)
 
 #### Initial Load & Search/Multi-Filter Bar
 - **Initial Load**: Calls `GET /api/events` on mount and renders returned `EventResponse[]`.
@@ -102,7 +104,7 @@ Each event card provides ticket booking controls (inline or modal triggered per 
   - Defaults to `1`.
   - Live Total Preview: displays `(event.ticket_price * Number(tickets)).toFixed(2)` when `tickets` is a valid positive integer.
 - **Unauthenticated Visitor (`user === null`)**:
-  - Instead of submitting a booking request, the card action displays `"Login to Book"` (or clicking navigates to `/login` with return path `/events`).
+  - Instead of submitting a booking request, the card action displays `"Login to Book"` (or clicking navigates to `/login` with return path `/`).
 - **Authenticated User (`role === "user"` or `"admin"`) — Exact `"Book"` Button State Rules**:
   | Condition | `"Book"` Button State | UI Feedback |
   | :--- | :--- | :--- |
@@ -112,7 +114,7 @@ Each event card provides ticket booking controls (inline or modal triggered per 
   | Booking request in-flight for this event | **Disabled** | Button label `"Booking..."` with loading indicator. |
   | Authenticated, upcoming event, `seats_available >= 1`, valid whole `1 <= tickets <= seats_available`, not in-flight | **Enabled** | Clicking submits `POST /api/events/:id/book`. |
 - **Post-Booking Behavior**:
-  - `201 Created`: Updates card `seats_available` (decrements by `response.tickets` or refreshes events list), resets quantity to `1`, shows confirmation banner (`"Booked <tickets> ticket(s) for <event.name>. Total: $<total_price>."`) with link to `/bookings`.
+  - `201 Created`: Updates card `seats_available` (decrements by `response.tickets` or refreshes events list), resets quantity to `1`, shows confirmation banner (`"Booked <tickets> ticket(s) for <event.name>. Total: $<total_price>."`) with link to `/my-bookings`.
   - `409 INSUFFICIENT_SEATS` or `400 EVENT_IN_PAST`: Shows error alert with `response.detail` and refreshes `GET /api/events` (or active search) so stale inventory updates.
 
 #### Dashboard States (Loading / Empty / Error)
@@ -123,7 +125,7 @@ Each event card provides ticket booking controls (inline or modal triggered per 
 
 ---
 
-### 2.3 My Bookings View (`/bookings`)
+### 2.3 My Bookings View (`/my-bookings`)
 
 #### Initial Load & Field Bindings (`GET /api/bookings/me`)
 Fetches `GET /api/bookings/me` on mount (sorted newest `booked_at` first per API). Each booking row/card binds:
@@ -157,15 +159,15 @@ Fetches `GET /api/bookings/me` on mount (sorted newest `booked_at` first per API
 
 #### My Bookings States (Loading / Empty / Error)
 - **Loading**: Skeleton rows / spinner while `GET /api/bookings/me` is pending.
-- **Empty (`[]`)**: `"You haven't booked any tickets yet."` + CTA link `"Explore Upcoming Events"` (`/events`).
+- **Empty (`[]`)**: `"You haven't booked any tickets yet."` + CTA link `"Explore Upcoming Events"` (`/`).
 - **Error**: Error banner with `detail` + `"Retry"` button.
 
 ---
 
-### 2.4 Admin Event Management View (`/admin/events`)
+### 2.4 Admin Event Management View (`/admin`)
 
 #### Role-Based Visibility & Access Rules
-- Navigation link `"Manage Events"` and `/admin/events` route are accessible **only** when `user !== null && user.role === "admin"`.
+- Navigation link `"Manage Events"` and `/admin` route are accessible **only** when `user !== null && user.role === "admin"`.
 - Event management actions (**Create Event**, **Edit**, **Add Seats**, **Delete**) are **never rendered** for `user === null` or `user.role === "user"`.
 
 #### Admin Event Table Bindings
@@ -214,7 +216,7 @@ Fetches `GET /api/events` on mount (ordered by `date_time ASC`). Displays `Event
 | `400` | `CANCELLATION_WINDOW_CLOSED` | Inline alert with `detail`; My Bookings refreshes `/api/bookings/me`. |
 | `401` | `INVALID_CREDENTIALS` | Inline Login form error (`detail`); does not redirect. |
 | `401` | `UNAUTHORIZED` | Clears auth session, shows expiry notice, redirects to `/login`. |
-| `403` | `ADMIN_REQUIRED` | Redirects non-admin to `/events` with `"Admin access required."` banner. |
+| `403` | `ADMIN_REQUIRED` | Redirects non-admin to `/` with `"Admin access required."` banner. |
 | `403` | `NOT_BOOKING_OWNER` | Error alert with `detail` on My Bookings. |
 | `404` | `EVENT_NOT_FOUND` / `BOOKING_NOT_FOUND` | Error alert with `detail` and list refresh. |
 | `409` | `DUPLICATE_EMAIL` | Inline error on Register form (`detail`). |

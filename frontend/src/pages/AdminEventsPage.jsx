@@ -1,8 +1,12 @@
 /**
- * Admin Event Management view placeholder (`/admin/events`).
- *
- * TODO (TDD): Implement admin-only event table, Create, Edit, Add Seats, and
- * Delete flows (including `409 EVENT_HAS_BOOKINGS` error handling)
- * per specs/03-UI-behavior.md Section 2.4.
+ * Admin Event Management view shell (`/admin`).
+ * Admin CRUD and add-seats workflows pending TDD.
  */
-export {};
+export default function AdminEventsPage() {
+  return (
+    <section className="mx-auto max-w-6xl p-6">
+      <h1 className="text-2xl font-bold text-slate-900">Admin Event Management</h1>
+      <p className="mt-2 text-sm text-slate-600">Admin events view shell pending TDD.</p>
+    </section>
+  );
+}

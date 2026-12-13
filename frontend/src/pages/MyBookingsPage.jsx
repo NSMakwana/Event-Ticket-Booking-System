@@ -1,8 +1,12 @@
 /**
- * My Bookings view placeholder (`/bookings`).
- *
- * TODO (TDD): Implement user booking list (`GET /api/bookings/me`), `"Cancel Booking"`
- * visibility/enabled rules, confirmation dialog, and cancellation flow
- * per specs/03-UI-behavior.md Section 2.3.
+ * My Bookings view shell (`/my-bookings`).
+ * Booking list and cancellation flow pending TDD.
  */
-export {};
+export default function MyBookingsPage() {
+  return (
+    <section className="mx-auto max-w-5xl p-6">
+      <h1 className="text-2xl font-bold text-slate-900">My Bookings</h1>
+      <p className="mt-2 text-sm text-slate-600">My bookings view shell pending TDD.</p>
+    </section>
+  );
+}

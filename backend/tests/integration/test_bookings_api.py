@@ -324,6 +324,15 @@ def test_book_snapshots_decimal_total_price_immutably_and_allows_admin_booking(
     assert persisted_first_after.unit_price == Decimal("19.99")
     assert persisted_first_after.total_price == Decimal("59.97")
 
+    admin_bookings_resp = client.get("/api/bookings/me", headers=admin_auth_headers)
+    assert admin_bookings_resp.status_code == 200
+    matching_booking = next(
+        item for item in admin_bookings_resp.json() if item["id"] == first_booking_id
+    )
+    assert matching_booking["unit_price"] == 19.99
+    assert matching_booking["total_price"] == 59.97
+    assert matching_booking["event"]["ticket_price"] == 99.99
+
 
 def test_concurrent_bookings_do_not_oversell_available_seats(tmp_path, monkeypatch):
     """Two concurrent POST /api/events/:id/book requests cannot oversell remaining seats."""
@@ -539,3 +548,80 @@ def test_get_my_bookings_returns_only_current_user_ordered_newest_first(
         "email": standard_user.email,
         "full_name": standard_user.full_name,
     }
+
+
+def test_rebooking_restored_seats_succeeds_for_new_user_after_cancellation(
+    client, db_session, user_auth_headers
+):
+    """After a full-capacity booking is cancelled, restored seats can be booked by another user."""
+    now = datetime.now(timezone.utc)
+    second_user = User(
+        email="rebooker@example.com",
+        full_name="Second Rebooking User",
+        hashed_password=hash_password("StrongPass123!"),
+        role=UserRole.USER,
+        created_at=now,
+    )
+    event = Event(
+        event_code="EVT-REBOOK-01",
+        name="Rebookable Showcase",
+        venue="Intimate Room",
+        category=EventCategory.CONCERT,
+        date_time=now + timedelta(days=5),
+        ticket_price=Decimal("45.00"),
+        seats_available=2,
+        created_at=now - timedelta(days=1),
+        updated_at=now - timedelta(days=1),
+    )
+    db_session.add_all([second_user, event])
+    db_session.commit()
+    db_session.refresh(second_user)
+    db_session.refresh(event)
+
+    second_token = create_access_token(
+        user_id=second_user.id, email=second_user.email, role=second_user.role.value
+    )
+    second_user_headers = {"Authorization": f"Bearer {second_token}"}
+
+    first_book_resp = client.post(
+        f"/api/events/{event.id}/book",
+        json={"tickets": 2},
+        headers=user_auth_headers,
+    )
+    assert first_book_resp.status_code == 201
+    first_booking_id = first_book_resp.json()["id"]
+
+    db_session.expire_all()
+    assert db_session.get(Event, event.id).seats_available == 0
+
+    blocked_resp = client.post(
+        f"/api/events/{event.id}/book",
+        json={"tickets": 2},
+        headers=second_user_headers,
+    )
+    assert blocked_resp.status_code == 409
+    assert blocked_resp.json()["error_code"] == "INSUFFICIENT_SEATS"
+
+    cancel_resp = client.post(
+        f"/api/bookings/{first_booking_id}/cancel",
+        headers=user_auth_headers,
+    )
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["status"] == "cancelled"
+
+    db_session.expire_all()
+    assert db_session.get(Event, event.id).seats_available == 2
+
+    rebook_resp = client.post(
+        f"/api/events/{event.id}/book",
+        json={"tickets": 2},
+        headers=second_user_headers,
+    )
+    assert rebook_resp.status_code == 201
+    rebook_data = rebook_resp.json()
+    assert rebook_data["user_id"] == second_user.id
+    assert rebook_data["tickets"] == 2
+    assert rebook_data["status"] == "confirmed"
+
+    db_session.expire_all()
+    assert db_session.get(Event, event.id).seats_available == 0

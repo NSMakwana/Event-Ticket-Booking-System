@@ -327,3 +327,59 @@ def test_search_rejects_inverted_ranges_naive_dates_or_invalid_category_with_422
     assert isinstance(data["detail"], str)
     assert isinstance(data["errors"], list)
     assert len(data["errors"]) >= 1
+
+
+def test_list_upcoming_events_includes_sold_out_and_excludes_event_once_clock_passes_start(
+    client, db_session
+):
+    """GET /api/events includes upcoming sold-out events and drops events once clock reaches start time."""
+    current_time = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+    sold_out_upcoming = Event(
+        event_code="EVT-SOLDOUT",
+        name="Sold Out Soon",
+        venue="Small Club",
+        category=EventCategory.CONCERT,
+        date_time=current_time + timedelta(hours=1),
+        ticket_price=Decimal("40.00"),
+        seats_available=0,
+        created_at=current_time - timedelta(days=2),
+        updated_at=current_time - timedelta(days=2),
+    )
+    later_available = Event(
+        event_code="EVT-LATER",
+        name="Later Available",
+        venue="Big Arena",
+        category=EventCategory.CONFERENCE,
+        date_time=current_time + timedelta(hours=3),
+        ticket_price=Decimal("60.00"),
+        seats_available=25,
+        created_at=current_time - timedelta(days=2),
+        updated_at=current_time - timedelta(days=2),
+    )
+    db_session.add_all([sold_out_upcoming, later_available])
+    db_session.commit()
+
+    def _override_event_service(db: Session = Depends(get_db)) -> EventService:
+        return EventService(
+            event_repo=SQLAlchemyEventRepository(db),
+            booking_repo=SQLAlchemyBookingRepository(db),
+            clock=lambda: current_time,
+        )
+
+    app.dependency_overrides[get_event_service] = _override_event_service
+    try:
+        before_resp = client.get("/api/events")
+        assert before_resp.status_code == 200
+        assert [item["event_code"] for item in before_resp.json()] == [
+            "EVT-SOLDOUT",
+            "EVT-LATER",
+        ]
+        assert before_resp.json()[0]["seats_available"] == 0
+
+        # Advance injected clock to the first event's exact start boundary.
+        current_time = current_time + timedelta(hours=1)
+        after_resp = client.get("/api/events")
+        assert after_resp.status_code == 200
+        assert [item["event_code"] for item in after_resp.json()] == ["EVT-LATER"]
+    finally:
+        app.dependency_overrides.pop(get_event_service, None)

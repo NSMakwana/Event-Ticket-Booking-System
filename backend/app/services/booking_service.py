@@ -100,7 +100,7 @@ class BookingService:
         return self._booking_repo.list_by_user(user_id)
 
     def cancel_booking(self, *, booking_id: int, user_id: int) -> Booking:
-        """Verify ownership and status, then atomically cancel booking and restore seats."""
+        """Verify ownership, status, and start window, then atomically cancel and restore seats."""
         booking = self._booking_repo.get_by_id(booking_id)
         if booking is None:
             raise NotFoundError("Booking not found.", error_code="BOOKING_NOT_FOUND")
@@ -115,11 +115,18 @@ class BookingService:
                 error_code="BOOKING_ALREADY_CANCELLED",
             )
 
+        now = self._clock()
+        if now >= _to_utc(booking.event.date_time):
+            raise ValidationBusinessError(
+                "Bookings cannot be cancelled after the event has started.",
+                error_code="CANCELLATION_WINDOW_CLOSED",
+            )
+
         cancelled = self._booking_repo.cancel_booking_atomic(
             booking_id=booking.id,
             event_id=booking.event_id,
             tickets=booking.tickets,
-            cancelled_at=self._clock(),
+            cancelled_at=now,
         )
         if cancelled is None:
             raise ConflictError(

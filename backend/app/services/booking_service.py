@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationBusinessError
 from app.models.booking import Booking
+from app.models.event import Event
 from app.repositories.base import BookingRepositoryProtocol, EventRepositoryProtocol
 
 
@@ -36,6 +37,18 @@ class BookingService:
         self._booking_repo = booking_repo
         self._clock = clock
 
+    def _get_upcoming_event_or_raise(self, event_id: int, now: datetime) -> Event:
+        """Fetch an event and verify it exists and has not yet started."""
+        event = self._event_repo.get_by_id(event_id)
+        if event is None:
+            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        if _to_utc(event.date_time) <= now:
+            raise ValidationBusinessError(
+                "Cannot book tickets for an event that has already started or passed.",
+                error_code="EVENT_IN_PAST",
+            )
+        return event
+
     def book_tickets(
         self,
         *,
@@ -44,16 +57,8 @@ class BookingService:
         tickets: int,
     ) -> Booking:
         """Reserve seats atomically and persist a confirmed booking with price snapshot."""
-        event = self._event_repo.get_by_id(event_id)
-        if event is None:
-            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
-
         now = self._clock()
-        if _to_utc(event.date_time) <= now:
-            raise ValidationBusinessError(
-                "Cannot book tickets for an event that has already started or passed.",
-                error_code="EVENT_IN_PAST",
-            )
+        event = self._get_upcoming_event_or_raise(event_id, now)
 
         if event.seats_available < tickets:
             raise ConflictError(
@@ -78,14 +83,7 @@ class BookingService:
         if booking is not None:
             return booking
 
-        refreshed = self._event_repo.get_by_id(event_id)
-        if refreshed is None:
-            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
-        if _to_utc(refreshed.date_time) <= now:
-            raise ValidationBusinessError(
-                "Cannot book tickets for an event that has already started or passed.",
-                error_code="EVENT_IN_PAST",
-            )
+        self._get_upcoming_event_or_raise(event_id, now)
         raise ConflictError(
             "Not enough seats available for this booking.",
             error_code="INSUFFICIENT_SEATS",

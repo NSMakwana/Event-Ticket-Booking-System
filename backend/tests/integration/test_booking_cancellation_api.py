@@ -4,12 +4,20 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
+from fastapi import Depends
+from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_booking_service
+from app.core.database import get_db
 from app.core.security import create_access_token, hash_password
+from app.main import app
 from app.models.booking import Booking
 from app.models.event import Event
 from app.models.types import BookingStatus, EventCategory, UserRole
 from app.models.user import User
+from app.repositories.booking_repository import SQLAlchemyBookingRepository
+from app.repositories.event_repository import SQLAlchemyEventRepository
+from app.services.booking_service import BookingService
 
 
 @pytest.mark.parametrize(
@@ -102,3 +110,95 @@ def test_cancel_enforces_404_then_ownership_403_even_for_admin(
     assert persisted_booking.cancelled_at == initial_cancelled_at
     assert persisted_event is not None
     assert persisted_event.seats_available == 20
+
+
+def test_cancel_restores_seats_once_and_rejects_second_cancel_with_409(
+    client, db_session, standard_user, user_auth_headers
+):
+    """First cancel marks cancelled, sets cancelled_at, restores seats; second cancel fails with 409."""
+    fixed_now = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+    event = Event(
+        event_code="EVT-CAN-01",
+        name="Cancellable Concert",
+        venue="Symphony Hall",
+        category=EventCategory.CONCERT,
+        date_time=fixed_now + timedelta(days=5),
+        ticket_price=Decimal("40.00"),
+        seats_available=10,
+        created_at=fixed_now - timedelta(days=3),
+        updated_at=fixed_now - timedelta(days=3),
+    )
+    db_session.add(event)
+    db_session.flush()
+
+    booking = Booking(
+        user_id=standard_user.id,
+        event_id=event.id,
+        tickets=3,
+        unit_price=Decimal("40.00"),
+        total_price=Decimal("120.00"),
+        booked_at=fixed_now - timedelta(days=1),
+        status=BookingStatus.CONFIRMED,
+        cancelled_at=None,
+    )
+    db_session.add(booking)
+    db_session.commit()
+    db_session.refresh(booking)
+
+    def _override_booking_service(db: Session = Depends(get_db)) -> BookingService:
+        return BookingService(
+            event_repo=SQLAlchemyEventRepository(db),
+            booking_repo=SQLAlchemyBookingRepository(db),
+            clock=lambda: fixed_now,
+        )
+
+    app.dependency_overrides[get_booking_service] = _override_booking_service
+    try:
+        first_resp = client.post(
+            f"/api/bookings/{booking.id}/cancel",
+            headers=user_auth_headers,
+        )
+        assert first_resp.status_code == 200
+        first_data = first_resp.json()
+        assert first_data["id"] == booking.id
+        assert first_data["status"] == "cancelled"
+        assert first_data["cancelled_at"] == fixed_now.isoformat().replace("+00:00", "Z")
+        assert first_data["tickets"] == 3
+        assert first_data["unit_price"] == 40.0
+        assert first_data["total_price"] == 120.0
+        assert first_data["user"] == {
+            "id": standard_user.id,
+            "email": standard_user.email,
+            "full_name": standard_user.full_name,
+        }
+        assert first_data["event"]["id"] == event.id
+
+        db_session.expire_all()
+        persisted_event = db_session.get(Event, event.id)
+        persisted_booking = db_session.get(Booking, booking.id)
+        assert persisted_event is not None
+        assert persisted_event.seats_available == 13
+        assert persisted_event.updated_at == fixed_now
+        assert persisted_booking is not None
+        assert persisted_booking.status == BookingStatus.CANCELLED
+        assert persisted_booking.cancelled_at == fixed_now
+
+        second_resp = client.post(
+            f"/api/bookings/{booking.id}/cancel",
+            headers=user_auth_headers,
+        )
+        assert second_resp.status_code == 409
+        second_data = second_resp.json()
+        assert second_data["error_code"] == "BOOKING_ALREADY_CANCELLED"
+        assert isinstance(second_data["detail"], str) and len(second_data["detail"]) > 0
+
+        db_session.expire_all()
+        persisted_event_after = db_session.get(Event, event.id)
+        persisted_booking_after = db_session.get(Booking, booking.id)
+        assert persisted_event_after is not None
+        assert persisted_event_after.seats_available == 13
+        assert persisted_booking_after is not None
+        assert persisted_booking_after.status == BookingStatus.CANCELLED
+        assert persisted_booking_after.cancelled_at == fixed_now
+    finally:
+        app.dependency_overrides.pop(get_booking_service, None)

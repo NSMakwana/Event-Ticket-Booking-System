@@ -86,7 +86,7 @@ describe("EventsDashboardPage (/) (TDD)", () => {
       expect(screen.getByText("EVT-2027-001")).toBeInTheDocument();
       expect(screen.getByText(/symphony hall/i)).toBeInTheDocument();
       expect(screen.getByText(/^concert$/i)).toBeInTheDocument();
-      expect(screen.getByText(/\$75\.50/)).toBeInTheDocument();
+      expect(screen.getByText(/₹75\.50/)).toBeInTheDocument();
       expect(screen.getByText(/200 seats available/i)).toBeInTheDocument();
       expect(screen.getByText(/2027|2026/)).toBeInTheDocument();
     });

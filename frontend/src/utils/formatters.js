@@ -19,12 +19,19 @@ export function formatDateTime(isoString) {
   });
 }
 
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export function formatCurrency(amount) {
   const numeric = Number(amount);
   if (!Number.isFinite(numeric)) {
-    return "$0.00";
+    return inrFormatter.format(0);
   }
-  return `$${numeric.toFixed(2)}`;
+  return inrFormatter.format(numeric);
 }
 
 export function formatTicketPrice(price) {

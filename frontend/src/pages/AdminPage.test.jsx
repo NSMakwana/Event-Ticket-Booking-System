@@ -111,7 +111,7 @@ describe("AdminEventsPage (/admin) (TDD)", () => {
       expect(screen.getByText("Winter Jazz Gala")).toBeInTheDocument();
       expect(screen.getByText("Symphony Hall")).toBeInTheDocument();
       expect(screen.getByText(/^concert$/i)).toBeInTheDocument();
-      expect(screen.getByText(/\$75\.50/)).toBeInTheDocument();
+      expect(screen.getByText(/₹75\.50/)).toBeInTheDocument();
       expect(screen.getByText(/\b200\b/)).toBeInTheDocument();
       expect(screen.getByText(/2027|2026/)).toBeInTheDocument();
 

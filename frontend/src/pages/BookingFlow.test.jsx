@@ -156,7 +156,7 @@ describe("Ticket Booking Flow & My Bookings Page (TDD)", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText(/winter jazz gala/i)).toBeInTheDocument();
-      expect(within(dialog).getAllByText(/\$75\.50/).length).toBeGreaterThanOrEqual(1);
+      expect(within(dialog).getAllByText(/₹75\.50/).length).toBeGreaterThanOrEqual(1);
       expect(
         within(dialog).getByText(/3\s*seats?\s*available|available seats:\s*3/i)
       ).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe("Ticket Booking Flow & My Bookings Page (TDD)", () => {
       await user.clear(qtyInput);
       await user.type(qtyInput, "3");
 
-      expect(within(dialog).getByText(/\$226\.50/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/₹226\.50/)).toBeInTheDocument();
 
       await user.click(
         within(dialog).getByRole("button", { name: /confirm booking/i })
@@ -327,15 +327,15 @@ describe("Ticket Booking Flow & My Bookings Page (TDD)", () => {
       expect(await screen.findByText("Winter Jazz Gala")).toBeInTheDocument();
       expect(screen.getByText(/symphony hall/i)).toBeInTheDocument();
       expect(screen.getByText(/2 tickets/i)).toBeInTheDocument();
-      expect(screen.getByText(/\$151\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/₹151\.00/)).toBeInTheDocument();
 
       expect(screen.getByText("Past Tech Summit")).toBeInTheDocument();
       expect(screen.getByText(/old expo center/i)).toBeInTheDocument();
-      expect(screen.getByText(/\$40\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/₹40\.00/)).toBeInTheDocument();
 
       expect(screen.getByText("Cancelled Indie Show")).toBeInTheDocument();
       expect(screen.getByText(/studio b/i)).toBeInTheDocument();
-      expect(screen.getByText(/\$60\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/₹60\.00/)).toBeInTheDocument();
 
       expect(screen.getAllByText(/^confirmed$/i)).toHaveLength(2);
       expect(screen.getAllByText(/^cancelled$/i).length).toBeGreaterThanOrEqual(1);

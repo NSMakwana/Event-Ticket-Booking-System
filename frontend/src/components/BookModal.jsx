@@ -26,7 +26,7 @@ export default function BookModal({ event, onClose, onBooked, onRefreshNeeded })
 
   const totalPriceDisplay = isValidTickets
     ? formatCurrency(Number(event.ticket_price) * parsedTickets)
-    : "$0.00";
+    : formatCurrency(0);
 
   async function handleSubmit(submitEvent) {
     submitEvent.preventDefault();

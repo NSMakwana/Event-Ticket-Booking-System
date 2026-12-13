@@ -258,6 +258,32 @@ Configure the following environment variables in your hosting environment (defin
 - **Result**: `vite build` transformed `1600 modules` and emitted `dist/index.html`, CSS, and JS bundles cleanly in `7.49s`.
 
 ---
+## Screenshots
+
+### Upcoming Events & Search Filter
+![User Events Dashboard](docs/screenshots/User%20-%20Events.png)
+
+### Searching & Filtering
+![Search & Filter](docs/screenshots/Search%20by%20Category.png)
+
+
+### Book an Event
+![My Bookings Page](docs/screenshots/Booking%20an%20event.png)
+
+### Cancelled an Event
+![My Bookings Page](docs/screenshots/Cancelled%20booking.png)
+
+### Admin Event Management 
+![Admin Event Management](docs/screenshots/Admin%20-%20Create%20Event%20Form.png)
+
+### Admin Create Event Form 
+![Admin Create Event Form](docs/screenshots/Admin%20-%20Create%20Event%20Form.png)
+
+### Admin Delete Event 
+![Admin Delete booked Event](docs/screenshots/Deleting%20the%20booked%20Event.png)
+
+
+---
 
 ## My AI Usage
 

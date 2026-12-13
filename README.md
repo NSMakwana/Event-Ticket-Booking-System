@@ -4,6 +4,12 @@ A full-stack **Event Ticket Booking System** built with **Spec-Driven Developmen
 
 ---
 
+## Live Deployment
+
+- **Live Web App (Frontend):** https://event-ticket-booking-system-blond.vercel.app
+- **Live API & Swagger Docs (Backend):** https://event-ticket-booking-system-9wa8.onrender.com/docs
+
+
 ## Project Overview
 
 The system provides role-based ticket discovery, reservation, cancellation, and administrative event management backed by strict domain invariants:
@@ -160,14 +166,15 @@ Full request/response schemas and standardized error codes (`400`, `401`, `403`,
 
 ## Deployment Configuration
 
-### Frontend (Vercel / Netlify)
+### Frontend (Vercely)
 
 The frontend builds with Vite (`npm run build` outputting `frontend/dist/`) and ships SPA fallback rules so client-side routes (`/login`, `/register`, `/my-bookings`, `/admin`) work on direct navigation and page refreshes:
 
 - **Vercel**: [frontend/vercel.json](frontend/vercel.json) rewrites `/(.*)` to `/index.html`.
-- **Netlify**: [frontend/public/_redirects](frontend/public/_redirects) serves `/* /index.html 200`.
+
 - **Environment Variable (`VITE_API_BASE_URL`)**:
   - Set `VITE_API_BASE_URL` in your Vercel/Netlify project settings to your deployed backend URL **including `/api`** (for example, `https://your-api-domain.com/api`, see [frontend/.env.example](frontend/.env.example)).
+  - 
   - In [frontend/src/api/client.js](frontend/src/api/client.js), `API_BASE_URL` defaults to `"/api"` when unset (for local Vite proxy) and trims any trailing slash in production.
 
 ### Backend (`backend/`)

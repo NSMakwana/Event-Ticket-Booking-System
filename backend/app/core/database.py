@@ -29,14 +29,23 @@ def _enable_sqlite_foreign_keys(dbapi_connection: Any, _connection_record: Any) 
         cursor.close()
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Trim whitespace and normalize legacy `postgres://` URLs to `postgresql://`."""
+    normalized = database_url.strip()
+    if normalized.lower().startswith("postgres://"):
+        return f"postgresql://{normalized[len('postgres://'):]}"
+    return normalized
+
+
 def create_engine_for_url(database_url: str) -> Engine:
     """Create a SQLAlchemy Engine configured for SQLite or PostgreSQL."""
-    is_sqlite = database_url.startswith("sqlite")
+    normalized_url = normalize_database_url(database_url)
+    is_sqlite = normalized_url.lower().startswith("sqlite")
     connect_args: dict[str, Any] = (
         {"check_same_thread": False, "timeout": 30.0} if is_sqlite else {}
     )
     return create_engine(
-        database_url,
+        normalized_url,
         connect_args=connect_args,
         pool_pre_ping=not is_sqlite,
     )

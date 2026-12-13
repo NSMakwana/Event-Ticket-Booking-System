@@ -48,7 +48,7 @@ Event-Ticket-Booking-System/
 │   │   └── seed.py         # Idempotent seed_admin helper (startup & python -m app.seed)
 │   ├── tests/
 │   │   ├── integration/    # 101 API integration & concurrency tests
-│   │   └── unit/           # 87 isolated service, schema, security, type, & seed unit tests
+│   │   └── unit/           # 90 isolated service, schema, security, type, config, & seed unit tests
 │   ├── .env.example
 │   ├── pytest.ini
 │   └── requirements.txt
@@ -176,11 +176,11 @@ Configure the following environment variables in your hosting environment (defin
 
 | Variable | Default (Dev) | Purpose |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | `sqlite:///./event_booking.db` | SQLAlchemy connection string (supports PostgreSQL when `psycopg[binary]` is installed in `requirements.txt`). |
+| `DATABASE_URL` | `sqlite:///./event_booking.db` | SQLAlchemy connection string (includes `psycopg[binary]>=3.2.0` in `requirements.txt`, normalizes `postgres://` to `postgresql://`, and sets `pool_pre_ping=True` for PostgreSQL). |
 | `JWT_SECRET_KEY` | `dev-secret-change-me` | HMAC-SHA256 signing key for JWT access tokens (set to a strong random secret in production). |
 | `JWT_ALGORITHM` | `HS256` | JWT signing algorithm. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Access token lifetime in minutes. |
-| `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON array of allowed frontend origins (include your Vercel/Netlify domain in production). |
+| `CORS_ORIGINS` | `["http://localhost:5173"]` | Comma-separated origins (e.g., `https://your-app.vercel.app,http://localhost:5173`) or JSON array of allowed frontend origins (whitespace & trailing slashes stripped). |
 | `ADMIN_EMAIL` | `""` (empty) | Optional initial admin login email; skipped cleanly when blank. |
 | `ADMIN_PASSWORD` | `""` (empty) | Optional initial admin password hashed with `bcrypt` on startup seed. |
 | `ADMIN_FULL_NAME` | `"System Admin"` | Display name assigned if an initial admin account is seeded. |
@@ -192,8 +192,8 @@ Configure the following environment variables in your hosting environment (defin
 
 ### Backend Suite (`pytest --cov=app --cov-report=term-missing` in `backend/`)
 
-- **Result**: **`188 passed`** (`101` integration tests across 6 files + `87` unit tests across 6 files) in `41.61s` (`0 failed`, `0 skipped`, `1` upstream Starlette/HTTPX deprecation warning).
-- **Total Statement Coverage**: **`95%`** (`804` statements, `40` missed).
+- **Result**: **`191 passed`** (`101` integration tests across 6 files + `90` unit tests across 6 files) in `41.30s` (`0 failed`, `0 skipped`, `1` upstream Starlette/HTTPX deprecation warning).
+- **Total Statement Coverage**: **`95%`** (`842` statements, `44` missed).
 
 | Module | Stmts | Miss | Cover |
 | :--- | ---: | ---: | ---: |
@@ -207,8 +207,8 @@ Configure the following environment variables in your hosting environment (defin
 | `app/api/routes/bookings.py` | 14 | 0 | 100% |
 | `app/api/routes/events.py` | 40 | 0 | 100% |
 | `app/core/__init__.py` | 0 | 0 | 100% |
-| `app/core/config.py` | 16 | 0 | 100% |
-| `app/core/database.py` | 28 | 5 | 82% |
+| `app/core/config.py` | 48 | 6 | 88% |
+| `app/core/database.py` | 34 | 5 | 85% |
 | `app/core/exceptions.py` | 21 | 0 | 100% |
 | `app/core/security.py` | 26 | 0 | 100% |
 | `app/main.py` | 24 | 2 | 92% |
@@ -219,7 +219,7 @@ Configure the following environment variables in your hosting environment (defin
 | `app/models/user.py` | 15 | 0 | 100% |
 | `app/repositories/__init__.py` | 0 | 0 | 100% |
 | `app/repositories/base.py` | 26 | 0 | 100% |
-| `app/repositories/booking_repository.py` | 54 | 10 | 81% |
+| `app/repositories/booking_repository.py` | 54 | 8 | 85% |
 | `app/repositories/event_repository.py` | 70 | 6 | 91% |
 | `app/repositories/user_repository.py` | 25 | 3 | 88% |
 | `app/schemas/__init__.py` | 0 | 0 | 100% |
@@ -232,7 +232,7 @@ Configure the following environment variables in your hosting environment (defin
 | `app/services/auth_service.py` | 29 | 0 | 100% |
 | `app/services/booking_service.py` | 53 | 1 | 98% |
 | `app/services/event_service.py` | 75 | 0 | 100% |
-| **TOTAL** | **804** | **40** | **95%** |
+| **TOTAL** | **842** | **44** | **95%** |
 
 ### Frontend Suite (`npm test -- --run` in `frontend/`)
 

@@ -164,3 +164,87 @@ def test_utc_datetime_preserves_utc_and_normalizes_aware_offsets():
     hydrated_offset = col_type.process_result_value(offset_value, dialect)
     assert hydrated_offset == utc_value
     assert hydrated_offset.tzinfo is timezone.utc
+
+
+def test_normalize_database_url_converts_legacy_postgres_scheme():
+    """normalize_database_url converts postgres:// to postgresql:// while preserving SQLite and drivers."""
+    from app.core.database import normalize_database_url
+
+    assert (
+        normalize_database_url("  postgres://user:pass@ep-db.neon.tech/app?sslmode=require  ")
+        == "postgresql://user:pass@ep-db.neon.tech/app?sslmode=require"
+    )
+    assert (
+        normalize_database_url("postgresql://user:pass@localhost:5432/app")
+        == "postgresql://user:pass@localhost:5432/app"
+    )
+    assert (
+        normalize_database_url("sqlite:///./event_booking.db")
+        == "sqlite:///./event_booking.db"
+    )
+
+
+def test_create_engine_for_url_uses_sqlite_connect_args_only_for_sqlite(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """create_engine_for_url omits check_same_thread and enables pool_pre_ping for PostgreSQL."""
+    import app.core.database as database_module
+
+    recorded_calls: list[tuple[str, dict]] = []
+
+    def fake_create_engine(url: str, **kwargs):
+        recorded_calls.append((url, kwargs))
+        return object()
+
+    monkeypatch.setattr(database_module, "create_engine", fake_create_engine)
+
+    database_module.create_engine_for_url("sqlite:///./local.db")
+    database_module.create_engine_for_url("postgres://u:p@db.neon.tech:5432/app?sslmode=require")
+    database_module.create_engine_for_url("postgresql://u:p@db.neon.tech:5432/app")
+
+    sqlite_url, sqlite_kwargs = recorded_calls[0]
+    assert sqlite_url == "sqlite:///./local.db"
+    assert sqlite_kwargs["connect_args"] == {"check_same_thread": False, "timeout": 30.0}
+    assert sqlite_kwargs["pool_pre_ping"] is False
+
+    pg_legacy_url, pg_legacy_kwargs = recorded_calls[1]
+    assert pg_legacy_url == "postgresql://u:p@db.neon.tech:5432/app?sslmode=require"
+    assert pg_legacy_kwargs["connect_args"] == {}
+    assert "check_same_thread" not in pg_legacy_kwargs["connect_args"]
+    assert pg_legacy_kwargs["pool_pre_ping"] is True
+
+    pg_url, pg_kwargs = recorded_calls[2]
+    assert pg_url == "postgresql://u:p@db.neon.tech:5432/app"
+    assert pg_kwargs["connect_args"] == {}
+    assert pg_kwargs["pool_pre_ping"] is True
+
+
+def test_settings_cors_origins_parses_comma_separated_and_json_strings(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Settings.CORS_ORIGINS parses CSV strings and JSON arrays while stripping whitespace and trailing slashes."""
+    from app.core.config import Settings
+
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        " https://your-app.vercel.app/ , http://localhost:5173/ , https://your-app.vercel.app ",
+    )
+    csv_settings = Settings(_env_file=None)
+    assert csv_settings.CORS_ORIGINS == [
+        "https://your-app.vercel.app",
+        "http://localhost:5173",
+    ]
+
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        '["https://preview.netlify.app/", "http://localhost:5173/"]',
+    )
+    json_settings = Settings(_env_file=None)
+    assert json_settings.CORS_ORIGINS == [
+        "https://preview.netlify.app",
+        "http://localhost:5173",
+    ]
+
+    monkeypatch.setenv("CORS_ORIGINS", "   ")
+    empty_settings = Settings(_env_file=None)
+    assert empty_settings.CORS_ORIGINS == []

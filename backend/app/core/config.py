@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Typed application configuration for database, JWT, and CORS."""
+    """Typed application configuration for database, JWT, CORS, and optional admin seed."""
 
     APP_NAME: str = "Event Ticket Booking System"
     DATABASE_URL: str = "sqlite:///./event_booking.db"
@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
+    ADMIN_EMAIL: str = ""
+    ADMIN_PASSWORD: str = ""
+    ADMIN_FULL_NAME: str = "System Admin"
 
     model_config = SettingsConfigDict(
         env_file=".env",

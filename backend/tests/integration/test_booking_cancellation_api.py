@@ -1,14 +1,18 @@
 """Integration tests for booking cancellation endpoint (/api/bookings/:id/cancel)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import threading
 
 import pytest
 from fastapi import Depends
-from sqlalchemy.orm import Session
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
+import app.main as main_module
 from app.api.dependencies import get_booking_service
-from app.core.database import get_db
+from app.core.database import Base, create_engine_for_url, get_db
 from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.models.booking import Booking
@@ -301,3 +305,110 @@ def test_cancel_rejects_at_or_after_event_start_time_with_400(
         assert persisted_booking.status == BookingStatus.CANCELLED
         assert persisted_booking.cancelled_at == fixed_now
         assert persisted_event.seats_available == 13
+
+
+def test_concurrent_double_cancel_restores_seats_exactly_once(tmp_path, monkeypatch):
+    """Two concurrent POST /api/bookings/:id/cancel requests restore seats once and reject the second with 409."""
+    db_file = tmp_path / "concurrent_cancel.db"
+    concurrent_engine = create_engine_for_url(f"sqlite:///{db_file}")
+    TestingSessionLocal = sessionmaker(
+        autocommit=False, autoflush=False, bind=concurrent_engine
+    )
+    Base.metadata.create_all(bind=concurrent_engine)
+
+    with TestingSessionLocal() as setup_db:
+        now = datetime.now(timezone.utc)
+        owner = User(
+            email="concurrent.cancel@example.com",
+            full_name="Concurrent Cancel User",
+            hashed_password=hash_password("StrongPass123!"),
+            role=UserRole.USER,
+            created_at=now,
+        )
+        event = Event(
+            event_code="EVT-CONC-CAN-01",
+            name="Concurrent Cancel Gala",
+            venue="Main Auditorium",
+            category=EventCategory.THEATRE,
+            date_time=now + timedelta(days=4),
+            ticket_price=Decimal("55.00"),
+            seats_available=10,
+            created_at=now,
+            updated_at=now,
+        )
+        setup_db.add_all([owner, event])
+        setup_db.flush()
+
+        booking = Booking(
+            user_id=owner.id,
+            event_id=event.id,
+            tickets=4,
+            unit_price=Decimal("55.00"),
+            total_price=Decimal("220.00"),
+            booked_at=now - timedelta(hours=1),
+            status=BookingStatus.CONFIRMED,
+            cancelled_at=None,
+        )
+        setup_db.add(booking)
+        setup_db.commit()
+        setup_db.refresh(booking)
+
+        booking_id = booking.id
+        event_id = event.id
+        owner_token = create_access_token(
+            user_id=owner.id, email=owner.email, role=owner.role.value
+        )
+
+    def _override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    monkeypatch.setattr(main_module, "init_db", lambda: None)
+    app.dependency_overrides[get_db] = _override_get_db
+    barrier = threading.Barrier(2, timeout=5)
+
+    def _cancel(test_client: TestClient):
+        barrier.wait()
+        return test_client.post(
+            f"/api/bookings/{booking_id}/cancel",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+
+    try:
+        with (
+            TestClient(app, raise_server_exceptions=False) as client_a,
+            TestClient(app, raise_server_exceptions=False) as client_b,
+            ThreadPoolExecutor(max_workers=2) as executor,
+        ):
+            future_a = executor.submit(_cancel, client_a)
+            future_b = executor.submit(_cancel, client_b)
+            responses = [future_a.result(), future_b.result()]
+    finally:
+        app.dependency_overrides.clear()
+
+    try:
+        statuses = sorted(resp.status_code for resp in responses)
+        assert statuses == [200, 409]
+
+        ok_resp = next(resp for resp in responses if resp.status_code == 200)
+        conflict_resp = next(resp for resp in responses if resp.status_code == 409)
+        ok_data = ok_resp.json()
+        assert ok_data["status"] == "cancelled"
+        assert ok_data["tickets"] == 4
+        assert isinstance(ok_data["cancelled_at"], str) and ok_data["cancelled_at"].endswith("Z")
+        assert conflict_resp.json()["error_code"] == "BOOKING_ALREADY_CANCELLED"
+
+        with TestingSessionLocal() as verify_db:
+            persisted_event = verify_db.get(Event, event_id)
+            persisted_booking = verify_db.get(Booking, booking_id)
+            assert persisted_event is not None
+            assert persisted_event.seats_available == 14
+            assert persisted_booking is not None
+            assert persisted_booking.status == BookingStatus.CANCELLED
+            assert persisted_booking.cancelled_at is not None
+    finally:
+        Base.metadata.drop_all(bind=concurrent_engine)
+        concurrent_engine.dispose()

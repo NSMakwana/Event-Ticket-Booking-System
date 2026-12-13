@@ -17,6 +17,11 @@ class SQLAlchemyBookingRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
 
+    def _release_read_transaction(self) -> None:
+        """Close any preceding read-only transaction before an atomic write."""
+        if self._db.in_transaction():
+            self._db.commit()
+
     def get_by_id(self, booking_id: int) -> Booking | None:
         """Fetch a booking by primary key with eager-loaded user and event."""
         stmt = (
@@ -42,9 +47,7 @@ class SQLAlchemyBookingRepository:
         booked_at: datetime,
     ) -> Booking | None:
         """Atomically decrement seats on an upcoming event and create a confirmed booking."""
-        if self._db.in_transaction():
-            # Release any preceding read-only transaction before starting the atomic write.
-            self._db.commit()
+        self._release_read_transaction()
 
         stmt = (
             update(Event)
@@ -81,11 +84,52 @@ class SQLAlchemyBookingRepository:
             raise
 
         self._db.expire_all()
-        return self._db.scalar(
-            select(Booking)
-            .options(joinedload(Booking.user), joinedload(Booking.event))
-            .where(Booking.id == booking.id)
+        return self.get_by_id(booking.id)
+
+    def cancel_booking_atomic(
+        self,
+        *,
+        booking_id: int,
+        event_id: int,
+        tickets: int,
+        cancelled_at: datetime,
+    ) -> Booking | None:
+        """Atomically flip a confirmed booking to cancelled and restore event seats."""
+        self._release_read_transaction()
+
+        booking_stmt = (
+            update(Booking)
+            .where(
+                Booking.id == booking_id,
+                Booking.status == BookingStatus.CONFIRMED,
+            )
+            .values(
+                status=BookingStatus.CANCELLED,
+                cancelled_at=cancelled_at,
+            )
         )
+        event_stmt = (
+            update(Event)
+            .where(Event.id == event_id)
+            .values(
+                seats_available=Event.seats_available + tickets,
+                updated_at=cancelled_at,
+            )
+        )
+        try:
+            result = self._db.execute(booking_stmt)
+            if result.rowcount == 0:
+                self._db.rollback()
+                return None
+
+            self._db.execute(event_stmt)
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            raise
+
+        self._db.expire_all()
+        return self.get_by_id(booking_id)
 
     def list_by_user(self, user_id: int) -> list[Booking]:
         """Return all bookings owned by `user_id` ordered by `booked_at DESC, id DESC`."""

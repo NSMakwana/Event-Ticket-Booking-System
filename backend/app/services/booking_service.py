@@ -12,6 +12,7 @@ from app.core.exceptions import (
 )
 from app.models.booking import Booking
 from app.models.event import Event
+from app.models.types import BookingStatus
 from app.repositories.base import BookingRepositoryProtocol, EventRepositoryProtocol
 
 
@@ -99,7 +100,7 @@ class BookingService:
         return self._booking_repo.list_by_user(user_id)
 
     def cancel_booking(self, *, booking_id: int, user_id: int) -> Booking:
-        """Verify booking existence and ownership (status/timing/atomic restore pending TDD)."""
+        """Verify ownership and status, then atomically cancel booking and restore seats."""
         booking = self._booking_repo.get_by_id(booking_id)
         if booking is None:
             raise NotFoundError("Booking not found.", error_code="BOOKING_NOT_FOUND")
@@ -108,4 +109,21 @@ class BookingService:
                 "You are not authorized to cancel this booking.",
                 error_code="NOT_BOOKING_OWNER",
             )
-        return booking
+        if booking.status == BookingStatus.CANCELLED:
+            raise ConflictError(
+                "This booking has already been cancelled.",
+                error_code="BOOKING_ALREADY_CANCELLED",
+            )
+
+        cancelled = self._booking_repo.cancel_booking_atomic(
+            booking_id=booking.id,
+            event_id=booking.event_id,
+            tickets=booking.tickets,
+            cancelled_at=self._clock(),
+        )
+        if cancelled is None:
+            raise ConflictError(
+                "This booking has already been cancelled.",
+                error_code="BOOKING_ALREADY_CANCELLED",
+            )
+        return cancelled

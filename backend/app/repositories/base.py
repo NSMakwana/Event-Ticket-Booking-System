@@ -120,3 +120,14 @@ class BookingRepositoryProtocol(Protocol):
     def list_by_user(self, user_id: int) -> list[Booking]:
         """Return bookings owned by `user_id` sorted newest first (`booked_at DESC, id DESC`)."""
         ...
+
+    def cancel_booking_atomic(
+        self,
+        *,
+        booking_id: int,
+        event_id: int,
+        tickets: int,
+        cancelled_at: datetime,
+    ) -> Booking | None:
+        """Atomically cancel a confirmed booking and restore event seats, or return None."""
+        ...

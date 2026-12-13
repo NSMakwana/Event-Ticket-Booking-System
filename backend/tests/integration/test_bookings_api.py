@@ -1,18 +1,24 @@
 """Integration tests for ticket booking and personal bookings endpoints."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import threading
 
 import pytest
 from fastapi import Depends
+from fastapi.testclient import TestClient
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.database import get_db
+import app.main as main_module
+from app.core.database import Base, create_engine_for_url, get_db
+from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.models.booking import Booking
 from app.models.event import Event
-from app.models.types import EventCategory
+from app.models.types import BookingStatus, EventCategory, UserRole
+from app.models.user import User
 from app.repositories.booking_repository import SQLAlchemyBookingRepository
 from app.repositories.event_repository import SQLAlchemyEventRepository
 
@@ -317,3 +323,107 @@ def test_book_snapshots_decimal_total_price_immutably_and_allows_admin_booking(
     assert persisted_first_after is not None
     assert persisted_first_after.unit_price == Decimal("19.99")
     assert persisted_first_after.total_price == Decimal("59.97")
+
+
+def test_concurrent_bookings_do_not_oversell_available_seats(tmp_path, monkeypatch):
+    """Two concurrent POST /api/events/:id/book requests cannot oversell remaining seats."""
+    db_file = tmp_path / "concurrent_bookings.db"
+    concurrent_engine = create_engine_for_url(f"sqlite:///{db_file}")
+    TestingSessionLocal = sessionmaker(
+        autocommit=False, autoflush=False, bind=concurrent_engine
+    )
+    Base.metadata.create_all(bind=concurrent_engine)
+
+    with TestingSessionLocal() as setup_db:
+        now = datetime.now(timezone.utc)
+        user_a = User(
+            email="concurrent.a@example.com",
+            full_name="Concurrent User A",
+            hashed_password=hash_password("StrongPass123!"),
+            role=UserRole.USER,
+            created_at=now,
+        )
+        user_b = User(
+            email="concurrent.b@example.com",
+            full_name="Concurrent User B",
+            hashed_password=hash_password("StrongPass123!"),
+            role=UserRole.USER,
+            created_at=now,
+        )
+        event = Event(
+            event_code="EVT-CONC-01",
+            name="Limited VIP Showcase",
+            venue="Club Blue",
+            category=EventCategory.CONCERT,
+            date_time=now + timedelta(days=3),
+            ticket_price=Decimal("40.00"),
+            seats_available=3,
+            created_at=now,
+            updated_at=now,
+        )
+        setup_db.add_all([user_a, user_b, event])
+        setup_db.commit()
+        setup_db.refresh(user_a)
+        setup_db.refresh(user_b)
+        setup_db.refresh(event)
+
+        event_id = event.id
+        token_a = create_access_token(
+            user_id=user_a.id, email=user_a.email, role=user_a.role.value
+        )
+        token_b = create_access_token(
+            user_id=user_b.id, email=user_b.email, role=user_b.role.value
+        )
+
+    def _override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    monkeypatch.setattr(main_module, "init_db", lambda: None)
+    app.dependency_overrides[get_db] = _override_get_db
+    barrier = threading.Barrier(2, timeout=5)
+
+    def _book_two(test_client: TestClient, token: str):
+        barrier.wait()
+        return test_client.post(
+            f"/api/events/{event_id}/book",
+            json={"tickets": 2},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    try:
+        with (
+            TestClient(app, raise_server_exceptions=False) as client_a,
+            TestClient(app, raise_server_exceptions=False) as client_b,
+            ThreadPoolExecutor(max_workers=2) as executor,
+        ):
+            future_a = executor.submit(_book_two, client_a, token_a)
+            future_b = executor.submit(_book_two, client_b, token_b)
+            responses = [future_a.result(), future_b.result()]
+    finally:
+        app.dependency_overrides.clear()
+
+    try:
+        statuses = sorted(resp.status_code for resp in responses)
+        assert statuses == [201, 409]
+
+        created_resp = next(resp for resp in responses if resp.status_code == 201)
+        conflict_resp = next(resp for resp in responses if resp.status_code == 409)
+        assert created_resp.json()["tickets"] == 2
+        assert created_resp.json()["status"] == "confirmed"
+        assert conflict_resp.json()["error_code"] == "INSUFFICIENT_SEATS"
+
+        with TestingSessionLocal() as verify_db:
+            persisted_event = verify_db.get(Event, event_id)
+            assert persisted_event is not None
+            assert persisted_event.seats_available == 1
+            persisted_bookings = list(verify_db.scalars(select(Booking)).all())
+            assert len(persisted_bookings) == 1
+            assert persisted_bookings[0].tickets == 2
+            assert persisted_bookings[0].status == BookingStatus.CONFIRMED
+    finally:
+        Base.metadata.drop_all(bind=concurrent_engine)
+        concurrent_engine.dispose()

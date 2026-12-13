@@ -96,6 +96,10 @@ class EventRepositoryProtocol(Protocol):
 class BookingRepositoryProtocol(Protocol):
     """Persistence boundary for `Booking` entities."""
 
+    def get_by_id(self, booking_id: int) -> Booking | None:
+        """Return a `Booking` by primary key with user and event loaded, or None."""
+        ...
+
     def exists_for_event(self, event_id: int) -> bool:
         """Return True if any booking row references `event_id`."""
         ...

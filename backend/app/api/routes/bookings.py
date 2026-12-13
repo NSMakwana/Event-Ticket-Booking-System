@@ -20,10 +20,15 @@ def list_my_bookings(
     return [BookingResponse.model_validate(booking) for booking in bookings]
 
 
-@router.post("/{booking_id}/cancel", status_code=status.HTTP_200_OK)
+@router.post("/{booking_id}/cancel", response_model=BookingResponse, status_code=status.HTTP_200_OK)
 def cancel_booking(
     booking_id: PositiveId,
-    _current_user: User = Depends(get_current_user),
-) -> dict[str, object]:
-    """Cancel a booking owned by the caller (logic pending TDD)."""
-    return {"id": booking_id}
+    current_user: User = Depends(get_current_user),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> BookingResponse:
+    """Cancel a booking owned by the caller."""
+    booking = booking_service.cancel_booking(
+        booking_id=booking_id,
+        user_id=current_user.id,
+    )
+    return BookingResponse.model_validate(booking)

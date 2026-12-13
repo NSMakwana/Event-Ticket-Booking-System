@@ -17,6 +17,15 @@ class SQLAlchemyBookingRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
 
+    def get_by_id(self, booking_id: int) -> Booking | None:
+        """Fetch a booking by primary key with eager-loaded user and event."""
+        stmt = (
+            select(Booking)
+            .options(joinedload(Booking.user), joinedload(Booking.event))
+            .where(Booking.id == booking_id)
+        )
+        return self._db.scalar(stmt)
+
     def exists_for_event(self, event_id: int) -> bool:
         """Return True if any booking (confirmed or cancelled) references `event_id`."""
         stmt = select(Booking.id).where(Booking.event_id == event_id).limit(1)

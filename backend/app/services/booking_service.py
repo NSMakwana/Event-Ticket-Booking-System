@@ -4,7 +4,12 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from app.core.exceptions import ConflictError, NotFoundError, ValidationBusinessError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationBusinessError,
+)
 from app.models.booking import Booking
 from app.models.event import Event
 from app.repositories.base import BookingRepositoryProtocol, EventRepositoryProtocol
@@ -92,3 +97,15 @@ class BookingService:
     def list_my_bookings(self, *, user_id: int) -> list[Booking]:
         """Return all bookings owned by `user_id` sorted newest first."""
         return self._booking_repo.list_by_user(user_id)
+
+    def cancel_booking(self, *, booking_id: int, user_id: int) -> Booking:
+        """Verify booking existence and ownership (status/timing/atomic restore pending TDD)."""
+        booking = self._booking_repo.get_by_id(booking_id)
+        if booking is None:
+            raise NotFoundError("Booking not found.", error_code="BOOKING_NOT_FOUND")
+        if booking.user_id != user_id:
+            raise ForbiddenError(
+                "You are not authorized to cancel this booking.",
+                error_code="NOT_BOOKING_OWNER",
+            )
+        return booking

@@ -370,3 +370,88 @@ def test_event_service_delete_rejects_missing_event():
 
     assert exc_info.value.error_code == "EVENT_NOT_FOUND"
     assert booking_repo.checked_event_ids == []
+
+
+def test_event_service_list_upcoming_passes_injected_clock():
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    expected = [_seed_event(repo, date_time=fixed_now + timedelta(days=1))]
+    repo.list_upcoming_calls = []
+
+    original_list_upcoming = getattr(repo, "list_upcoming", None)
+
+    def _list_upcoming(*, now):
+        repo.list_upcoming_calls.append(now)
+        return expected
+
+    repo.list_upcoming = _list_upcoming
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    assert service.list_upcoming() == expected
+    assert repo.list_upcoming_calls == [fixed_now]
+
+
+def test_event_service_search_normalizes_dates_and_delegates_all_filters():
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    repo.search_calls = []
+    expected = [_seed_event(repo, date_time=fixed_now + timedelta(days=1))]
+
+    def _search(**kwargs):
+        repo.search_calls.append(kwargs)
+        return expected
+
+    repo.search = _search
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+    ist = timezone(timedelta(hours=5, minutes=30))
+
+    result = service.search_events(
+        name="  jazz  ",
+        venue="  hall  ",
+        category=EventCategory.CONCERT,
+        start_date=datetime(2027, 1, 11, 23, 30, tzinfo=ist),
+        end_date=datetime(2027, 1, 12, 23, 30, tzinfo=ist),
+        min_price=Decimal("20.00"),
+        max_price=Decimal("80.00"),
+    )
+
+    assert result == expected
+    assert repo.search_calls == [
+        {
+            "name": "  jazz  ",
+            "venue": "  hall  ",
+            "category": EventCategory.CONCERT,
+            "start_date": datetime(2027, 1, 11, 18, 0, tzinfo=timezone.utc),
+            "end_date": datetime(2027, 1, 12, 18, 0, tzinfo=timezone.utc),
+            "min_price": Decimal("20.00"),
+            "max_price": Decimal("80.00"),
+            "now": fixed_now,
+        }
+    ]
+
+
+def test_event_service_search_passes_none_date_bounds_and_clock():
+    fixed_now = datetime(2027, 1, 10, 18, 0, tzinfo=timezone.utc)
+    repo = FakeEventRepository()
+    repo.search_calls = []
+
+    def _search(**kwargs):
+        repo.search_calls.append(kwargs)
+        return []
+
+    repo.search = _search
+    service = EventService(event_repo=repo, clock=lambda: fixed_now)
+
+    assert service.search_events() == []
+    assert repo.search_calls == [
+        {
+            "name": None,
+            "venue": None,
+            "category": None,
+            "start_date": None,
+            "end_date": None,
+            "min_price": None,
+            "max_price": None,
+            "now": fixed_now,
+        }
+    ]

@@ -1,5 +1,7 @@
 """Isolated unit tests for strict request schemas and domain exceptions."""
 
+from decimal import Decimal
+
 import pytest
 from pydantic import BaseModel, ValidationError
 
@@ -13,7 +15,11 @@ from app.core.exceptions import (
 )
 from app.schemas.auth import LoginRequest, RegisterRequest
 from app.schemas.common import PosStrictInt
-from app.schemas.event import AddSeatsRequest, EventCreateRequest
+from app.schemas.event import (
+    AddSeatsRequest,
+    EventCreateRequest,
+    EventSearchParams,
+)
 
 
 class StrictIntPayload(BaseModel):
@@ -150,3 +156,43 @@ def test_register_request_rejects_invalid_auth_fields(payload):
 def test_login_request_rejects_invalid_auth_fields(payload):
     with pytest.raises(ValidationError):
         LoginRequest.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"start_date": "2027-01-20T00:00:00Z", "end_date": "2027-01-10T00:00:00Z"},
+        {"min_price": Decimal("100"), "max_price": Decimal("50")},
+        {"start_date": "2027-01-10T18:00:00"},
+        {"end_date": "2027-01-20T18:00:00"},
+        {"category": "festival"},
+        {"min_price": Decimal("-1")},
+        {"max_price": Decimal("-5")},
+    ],
+)
+def test_event_search_params_rejects_invalid_ranges_naive_dates_and_category(payload):
+    with pytest.raises(ValidationError):
+        EventSearchParams.model_validate(payload)
+
+
+def test_event_search_params_accepts_inclusive_bounds_and_normalized_decimal_values():
+    params = EventSearchParams.model_validate(
+        {
+            "name": "Jazz",
+            "venue": "Hall",
+            "category": "concert",
+            "start_date": "2027-01-10T23:30:00+05:30",
+            "end_date": "2027-01-12T23:30:00+05:30",
+            "min_price": Decimal("20.00"),
+            "max_price": Decimal("80.00"),
+        }
+    )
+
+    assert params.category.value == "concert"
+    assert params.start_date is not None
+    assert params.end_date is not None
+    assert params.start_date.tzinfo is not None
+    assert params.end_date.tzinfo is not None
+    assert params.start_date <= params.end_date
+    assert params.min_price == Decimal("20.00")
+    assert params.max_price == Decimal("80.00")

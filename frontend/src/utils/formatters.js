@@ -34,3 +34,37 @@ export function formatTicketPrice(price) {
   }
   return formatCurrency(numeric);
 }
+
+/**
+ * Convert a UTC ISO-8601 string into `YYYY-MM-DDTHH:mm` local time for `<input type="datetime-local">`.
+ */
+export function toLocalDateTimeInputValue(isoString) {
+  if (!isoString) {
+    return "";
+  }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const pad = (value) => String(value).padStart(2, "0");
+  const year = date.getFullYear();
+  const month = pad(date.getMonth() + 1);
+  const day = pad(date.getDate());
+  const hours = pad(date.getHours());
+  const minutes = pad(date.getMinutes());
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+/**
+ * Convert a local datetime input string (or ISO string) into a UTC ISO-8601 `Z` string.
+ */
+export function toUtcIsoString(localDateTime) {
+  if (!localDateTime) {
+    return null;
+  }
+  const parsed = new Date(localDateTime);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString();
+}

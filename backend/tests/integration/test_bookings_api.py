@@ -427,3 +427,115 @@ def test_concurrent_bookings_do_not_oversell_available_seats(tmp_path, monkeypat
     finally:
         Base.metadata.drop_all(bind=concurrent_engine)
         concurrent_engine.dispose()
+
+
+def test_get_my_bookings_returns_only_current_user_ordered_newest_first(
+    client, db_session, standard_user, admin_user, user_auth_headers
+):
+    """GET /api/bookings/me returns only caller's confirmed/cancelled bookings ordered booked_at DESC, id DESC."""
+    base_time = datetime(2027, 1, 10, 18, 0, 0, tzinfo=timezone.utc)
+    past_event = Event(
+        event_code="EVT-HIST-01",
+        name="Archived Jazz Night",
+        venue="Old Hall",
+        category=EventCategory.CONCERT,
+        date_time=base_time - timedelta(days=5),
+        ticket_price=Decimal("30.00"),
+        seats_available=20,
+        created_at=base_time - timedelta(days=10),
+        updated_at=base_time - timedelta(days=10),
+    )
+    upcoming_event = Event(
+        event_code="EVT-UP-01",
+        name="Future Tech Conf",
+        venue="Expo Center",
+        category=EventCategory.CONFERENCE,
+        date_time=base_time + timedelta(days=10),
+        ticket_price=Decimal("60.00"),
+        seats_available=50,
+        created_at=base_time - timedelta(days=2),
+        updated_at=base_time - timedelta(days=2),
+    )
+    empty_user = User(
+        email="empty.bookings@example.com",
+        full_name="Empty Bookings User",
+        hashed_password=hash_password("StrongPass123!"),
+        role=UserRole.USER,
+        created_at=base_time,
+    )
+    db_session.add_all([past_event, upcoming_event, empty_user])
+    db_session.flush()
+
+    older_confirmed = Booking(
+        user_id=standard_user.id,
+        event_id=past_event.id,
+        tickets=1,
+        unit_price=Decimal("30.00"),
+        total_price=Decimal("30.00"),
+        booked_at=base_time - timedelta(hours=2),
+        status=BookingStatus.CONFIRMED,
+        cancelled_at=None,
+    )
+    tie_older_id_cancelled = Booking(
+        user_id=standard_user.id,
+        event_id=upcoming_event.id,
+        tickets=2,
+        unit_price=Decimal("60.00"),
+        total_price=Decimal("120.00"),
+        booked_at=base_time,
+        status=BookingStatus.CANCELLED,
+        cancelled_at=base_time + timedelta(minutes=15),
+    )
+    db_session.add_all([older_confirmed, tie_older_id_cancelled])
+    db_session.flush()
+
+    tie_newer_id_confirmed = Booking(
+        user_id=standard_user.id,
+        event_id=upcoming_event.id,
+        tickets=3,
+        unit_price=Decimal("60.00"),
+        total_price=Decimal("180.00"),
+        booked_at=base_time,
+        status=BookingStatus.CONFIRMED,
+        cancelled_at=None,
+    )
+    other_user_booking = Booking(
+        user_id=admin_user.id,
+        event_id=upcoming_event.id,
+        tickets=1,
+        unit_price=Decimal("60.00"),
+        total_price=Decimal("60.00"),
+        booked_at=base_time + timedelta(hours=1),
+        status=BookingStatus.CONFIRMED,
+        cancelled_at=None,
+    )
+    db_session.add_all([tie_newer_id_confirmed, other_user_booking])
+    db_session.commit()
+
+    empty_token = create_access_token(
+        user_id=empty_user.id, email=empty_user.email, role=empty_user.role.value
+    )
+    empty_resp = client.get(
+        "/api/bookings/me", headers={"Authorization": f"Bearer {empty_token}"}
+    )
+    assert empty_resp.status_code == 200
+    assert empty_resp.json() == []
+
+    response = client.get("/api/bookings/me", headers=user_auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["id"] for item in data] == [
+        tie_newer_id_confirmed.id,
+        tie_older_id_cancelled.id,
+        older_confirmed.id,
+    ]
+    assert all(item["user_id"] == standard_user.id for item in data)
+    assert [item["status"] for item in data] == ["confirmed", "cancelled", "confirmed"]
+    assert data[0]["cancelled_at"] is None
+    assert data[1]["cancelled_at"] == "2027-01-10T18:15:00Z"
+    assert data[2]["event"]["event_code"] == "EVT-HIST-01"
+    assert data[1]["user"] == {
+        "id": standard_user.id,
+        "email": standard_user.email,
+        "full_name": standard_user.full_name,
+    }

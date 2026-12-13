@@ -19,12 +19,16 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => getStoredUser());
   const [sessionMessage, setSessionMessage] = useState(null);
 
-  const loginSession = useCallback(({ access_token: accessToken, user: nextUser }) => {
-    setStoredAuth({ accessToken, user: nextUser });
-    setToken(accessToken || null);
-    setUser(nextUser || null);
-    setSessionMessage(null);
-  }, []);
+  const loginSession = useCallback(
+    ({ access_token: accessToken, token: explicitToken, user: nextUser }) => {
+      const resolvedToken = accessToken ?? explicitToken ?? null;
+      setStoredAuth({ accessToken: resolvedToken, user: nextUser });
+      setToken(resolvedToken);
+      setUser(nextUser || null);
+      setSessionMessage(null);
+    },
+    []
+  );
 
   const logout = useCallback((message = null) => {
     clearStoredAuth();

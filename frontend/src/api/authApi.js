@@ -1,7 +1,4 @@
 /**
- * Authentication API service placeholder.
- *
- * TODO (TDD): Implement `registerUser` (`POST /api/auth/register`) and
- * `loginUser` (`POST /api/auth/login`) per specs/02-api.md.
+ * Re-export authentication API helpers for callers importing `authApi.js`.
  */
-export {};
+export { loginUser, registerUser } from "./auth.js";

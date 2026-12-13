@@ -1,7 +1,23 @@
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+
+import { useAuth } from "../context/AuthContext.jsx";
+
 /**
- * Route guard component placeholder.
- *
- * TODO (TDD): Enforce `Authenticated User` (`/bookings`) and `Admin Only`
- * (`/admin/events`) access redirects per specs/03-UI-behavior.md Section 1.1.
+ * Route guard permitting access only to authenticated users; redirects guests to `/login`.
  */
-export {};
+export default function ProtectedRoute({ children }) {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}` }}
+        replace
+      />
+    );
+  }
+
+  return children ?? <Outlet />;
+}

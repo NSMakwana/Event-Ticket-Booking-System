@@ -71,3 +71,13 @@ export function searchEvents(filters = {}, { signal } = {}) {
   const query = params.toString();
   return apiRequest(query ? `/events/search?${query}` : "/events", { signal });
 }
+
+/**
+ * Book whole-number tickets for an upcoming event (`POST /api/events/:id/book`).
+ */
+export function bookEvent(eventId, { tickets }) {
+  return apiRequest(`/events/${eventId}/book`, {
+    method: "POST",
+    body: { tickets },
+  });
+}

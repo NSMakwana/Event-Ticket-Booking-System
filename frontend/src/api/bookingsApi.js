@@ -1,7 +1,4 @@
 /**
- * Bookings API service placeholder.
- *
- * TODO (TDD): Implement `fetchMyBookings` (`GET /api/bookings/me`) and
- * `cancelBooking` (`POST /api/bookings/:id/cancel`) per specs/02-api.md.
+ * Re-export bookings API helpers for callers importing `bookingsApi.js`.
  */
-export {};
+export { cancelBooking, fetchMyBookings } from "./bookings.js";

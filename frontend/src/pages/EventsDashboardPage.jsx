@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { fetchUpcomingEvents, searchEvents } from "../api/events.js";
+import BookModal from "../components/BookModal.jsx";
 import EventCard from "../components/EventCard.jsx";
 import EventFilters from "../components/EventFilters.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import { formatCurrency } from "../utils/formatters.js";
 
 function hasAnyFilter(filters) {
   if (!filters) {
@@ -22,8 +24,8 @@ function hasAnyFilter(filters) {
 }
 
 /**
- * Upcoming Events Dashboard (`/`) featuring search/multi-filter controls
- * and spec-compliant event card rendering.
+ * Upcoming Events Dashboard (`/`) featuring search/multi-filter controls,
+ * event cards, and booking modal flow.
  */
 export default function EventsDashboardPage() {
   const { isAuthenticated } = useAuth();
@@ -33,6 +35,8 @@ export default function EventsDashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [activeFilters, setActiveFilters] = useState(null);
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [bookingConfirmation, setBookingConfirmation] = useState("");
 
   const loadUpcoming = useCallback(async (signal) => {
     setIsLoading(true);
@@ -89,6 +93,26 @@ export default function EventsDashboardPage() {
     }
   }
 
+  function handleBooked(booking) {
+    setEvents((prev) =>
+      prev.map((item) =>
+        item.id === booking.event_id
+          ? {
+              ...item,
+              seats_available: Math.max(0, item.seats_available - booking.tickets),
+            }
+          : item
+      )
+    );
+    const eventTitle = booking.event?.name || "event";
+    setBookingConfirmation(
+      `Booked ${booking.tickets} ticket(s) for ${eventTitle}. Total: ${formatCurrency(
+        booking.total_price
+      )}.`
+    );
+    setSelectedEvent(null);
+  }
+
   return (
     <section className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       <div>
@@ -106,6 +130,21 @@ export default function EventsDashboardPage() {
           className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
         >
           {location.state.notice}
+        </div>
+      )}
+
+      {bookingConfirmation && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
+          <span>{bookingConfirmation}</span>
+          <Link
+            to="/my-bookings"
+            className="font-semibold text-emerald-900 underline hover:text-emerald-700"
+          >
+            View My Bookings
+          </Link>
         </div>
       )}
 
@@ -158,9 +197,22 @@ export default function EventsDashboardPage() {
               key={event.id}
               event={event}
               isAuthenticated={isAuthenticated}
+              onSelectBook={(chosen) => {
+                setBookingConfirmation("");
+                setSelectedEvent(chosen);
+              }}
             />
           ))}
         </div>
+      )}
+
+      {selectedEvent && (
+        <BookModal
+          event={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+          onBooked={handleBooked}
+          onRefreshNeeded={handleRetry}
+        />
       )}
     </section>
   );

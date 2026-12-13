@@ -1,32 +1,12 @@
 import { CalendarClock, MapPin, Tag, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 
-function formatEventDate(isoString) {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoString;
-  }
-  return parsed.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatTicketPrice(price) {
-  const numeric = Number(price);
-  if (!Number.isFinite(numeric) || numeric === 0) {
-    return "Free";
-  }
-  return `$${numeric.toFixed(2)}`;
-}
+import { formatDateTime, formatTicketPrice } from "../utils/formatters.js";
 
 /**
- * Displays a single event card with spec-compliant price, seat status, and `"Book"` button state.
+ * Displays a single event card with spec-compliant price, seat status, and `"Book"` action.
  */
-export default function EventCard({ event, isAuthenticated }) {
+export default function EventCard({ event, isAuthenticated, onSelectBook }) {
   const isSoldOut = event.seats_available === 0;
   const isPastEvent = new Date(event.date_time) <= new Date();
   const isBookDisabled = isSoldOut || isPastEvent;
@@ -61,7 +41,7 @@ export default function EventCard({ event, isAuthenticated }) {
               aria-hidden="true"
             />
             <dt className="sr-only">Date and Time</dt>
-            <dd>{formatEventDate(event.date_time)}</dd>
+            <dd>{formatDateTime(event.date_time)}</dd>
           </div>
 
           <div className="flex items-center gap-2">
@@ -92,6 +72,7 @@ export default function EventCard({ event, isAuthenticated }) {
           <button
             type="button"
             disabled={isBookDisabled}
+            onClick={() => onSelectBook?.(event)}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
           >
             Book

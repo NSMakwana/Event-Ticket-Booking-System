@@ -112,3 +112,7 @@ class BookingRepositoryProtocol(Protocol):
     ) -> Booking | None:
         """Atomically deduct seats on an upcoming event and create a booking, or return None."""
         ...
+
+    def list_by_user(self, user_id: int) -> list[Booking]:
+        """Return bookings owned by `user_id` sorted newest first (`booked_at DESC, id DESC`)."""
+        ...

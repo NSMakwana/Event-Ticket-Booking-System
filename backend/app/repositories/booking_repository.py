@@ -77,3 +77,13 @@ class SQLAlchemyBookingRepository:
             .options(joinedload(Booking.user), joinedload(Booking.event))
             .where(Booking.id == booking.id)
         )
+
+    def list_by_user(self, user_id: int) -> list[Booking]:
+        """Return all bookings owned by `user_id` ordered by `booked_at DESC, id DESC`."""
+        stmt = (
+            select(Booking)
+            .options(joinedload(Booking.user), joinedload(Booking.event))
+            .where(Booking.user_id == user_id)
+            .order_by(Booking.booked_at.desc(), Booking.id.desc())
+        )
+        return list(self._db.scalars(stmt).all())

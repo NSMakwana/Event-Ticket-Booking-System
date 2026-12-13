@@ -88,3 +88,7 @@ class BookingService:
             "Not enough seats available for this booking.",
             error_code="INSUFFICIENT_SEATS",
         )
+
+    def list_my_bookings(self, *, user_id: int) -> list[Booking]:
+        """Return all bookings owned by `user_id` sorted newest first."""
+        return self._booking_repo.list_by_user(user_id)

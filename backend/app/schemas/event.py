@@ -70,6 +70,20 @@ class EventSearchParams(BaseModel):
         return self
 
 
+class EventSummary(BaseModel):
+    """Minimal event representation nested in booking responses."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_code: str
+    name: str
+    venue: str
+    category: EventCategory
+    date_time: UTCDateTimeStr
+    ticket_price: DecimalPriceOut
+
+
 class EventResponse(BaseModel):
     """Public event representation matching specs/02-api.md."""
 

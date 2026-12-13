@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
+from app.models.booking import Booking
 from app.models.event import Event
 from app.models.types import EventCategory, UserRole
 from app.models.user import User
@@ -97,4 +98,17 @@ class BookingRepositoryProtocol(Protocol):
 
     def exists_for_event(self, event_id: int) -> bool:
         """Return True if any booking row references `event_id`."""
+        ...
+
+    def create_booking_atomic(
+        self,
+        *,
+        user_id: int,
+        event_id: int,
+        tickets: int,
+        unit_price: Decimal,
+        total_price: Decimal,
+        booked_at: datetime,
+    ) -> Booking | None:
+        """Atomically deduct seats on an upcoming event and create a booking, or return None."""
         ...

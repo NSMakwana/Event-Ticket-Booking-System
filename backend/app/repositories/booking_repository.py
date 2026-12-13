@@ -1,9 +1,14 @@
 """SQLAlchemy repository implementation for `Booking` persistence."""
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.booking import Booking
+from app.models.event import Event
+from app.models.types import BookingStatus
 
 
 class SQLAlchemyBookingRepository:
@@ -16,3 +21,50 @@ class SQLAlchemyBookingRepository:
         """Return True if any booking (confirmed or cancelled) references `event_id`."""
         stmt = select(Booking.id).where(Booking.event_id == event_id).limit(1)
         return self._db.scalar(stmt) is not None
+
+    def create_booking_atomic(
+        self,
+        *,
+        user_id: int,
+        event_id: int,
+        tickets: int,
+        unit_price: Decimal,
+        total_price: Decimal,
+        booked_at: datetime,
+    ) -> Booking | None:
+        """Atomically decrement seats on an upcoming event and create a confirmed booking."""
+        stmt = (
+            update(Event)
+            .where(
+                Event.id == event_id,
+                Event.date_time > booked_at,
+                Event.seats_available >= tickets,
+            )
+            .values(
+                seats_available=Event.seats_available - tickets,
+                updated_at=booked_at,
+            )
+        )
+        result = self._db.execute(stmt)
+        if result.rowcount == 0:
+            self._db.rollback()
+            return None
+
+        booking = Booking(
+            user_id=user_id,
+            event_id=event_id,
+            tickets=tickets,
+            unit_price=unit_price,
+            total_price=total_price,
+            booked_at=booked_at,
+            status=BookingStatus.CONFIRMED,
+            cancelled_at=None,
+        )
+        self._db.add(booking)
+        self._db.commit()
+        self._db.expire_all()
+        return self._db.scalar(
+            select(Booking)
+            .options(joinedload(Booking.user), joinedload(Booking.event))
+            .where(Booking.id == booking.id)
+        )

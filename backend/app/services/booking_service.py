@@ -2,8 +2,10 @@
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 
-from app.core.exceptions import NotFoundError, ValidationBusinessError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationBusinessError
+from app.models.booking import Booking
 from app.repositories.base import BookingRepositoryProtocol, EventRepositoryProtocol
 
 
@@ -40,8 +42,8 @@ class BookingService:
         user_id: int,
         event_id: int,
         tickets: int,
-    ) -> dict[str, object]:
-        """Validate event existence/timing and orchestrate booking (capacity/save pending TDD)."""
+    ) -> Booking:
+        """Reserve seats atomically and persist a confirmed booking with price snapshot."""
         event = self._event_repo.get_by_id(event_id)
         if event is None:
             raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
@@ -53,4 +55,38 @@ class BookingService:
                 error_code="EVENT_IN_PAST",
             )
 
-        return {"event_id": event_id, "user_id": user_id, "tickets": tickets}
+        if event.seats_available < tickets:
+            raise ConflictError(
+                "Not enough seats available for this booking.",
+                error_code="INSUFFICIENT_SEATS",
+            )
+
+        unit_price = Decimal(event.ticket_price).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        total_price = (unit_price * tickets).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        booking = self._booking_repo.create_booking_atomic(
+            user_id=user_id,
+            event_id=event_id,
+            tickets=tickets,
+            unit_price=unit_price,
+            total_price=total_price,
+            booked_at=now,
+        )
+        if booking is not None:
+            return booking
+
+        refreshed = self._event_repo.get_by_id(event_id)
+        if refreshed is None:
+            raise NotFoundError("Event not found.", error_code="EVENT_NOT_FOUND")
+        if _to_utc(refreshed.date_time) <= now:
+            raise ValidationBusinessError(
+                "Cannot book tickets for an event that has already started or passed.",
+                error_code="EVENT_IN_PAST",
+            )
+        raise ConflictError(
+            "Not enough seats available for this booking.",
+            error_code="INSUFFICIENT_SEATS",
+        )

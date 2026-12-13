@@ -13,7 +13,7 @@ from app.api.dependencies import (
 )
 from app.models.event import Event
 from app.models.user import User
-from app.schemas.booking import BookingCreateRequest
+from app.schemas.booking import BookingCreateRequest, BookingResponse
 from app.schemas.common import DeleteResponse
 from app.schemas.event import (
     AddSeatsRequest,
@@ -126,16 +126,21 @@ def add_seats(
     return _to_event_response(updated)
 
 
-@router.post("/{event_id}/book", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{event_id}/book",
+    response_model=BookingResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 def book_event(
     event_id: PositiveId,
     payload: BookingCreateRequest,
     current_user: User = Depends(get_current_user),
     booking_service: BookingService = Depends(get_booking_service),
-) -> dict[str, object]:
+) -> BookingResponse:
     """Book tickets for an upcoming event (Authenticated User)."""
-    return booking_service.book_tickets(
+    booking = booking_service.book_tickets(
         user_id=current_user.id,
         event_id=event_id,
         tickets=payload.tickets,
     )
+    return BookingResponse.model_validate(booking)

@@ -35,6 +35,16 @@ class RegisterRequest(BaseModel):
         return value
 
 
+class UserSummary(BaseModel):
+    """Minimal public user representation nested in booking responses."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    full_name: str
+
+
 class UserResponse(BaseModel):
     """Public user representation omitting sensitive password fields."""
 

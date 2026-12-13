@@ -33,6 +33,10 @@ class SQLAlchemyBookingRepository:
         booked_at: datetime,
     ) -> Booking | None:
         """Atomically decrement seats on an upcoming event and create a confirmed booking."""
+        if self._db.in_transaction():
+            # Release any preceding read-only transaction before starting the atomic write.
+            self._db.commit()
+
         stmt = (
             update(Event)
             .where(
@@ -45,23 +49,28 @@ class SQLAlchemyBookingRepository:
                 updated_at=booked_at,
             )
         )
-        result = self._db.execute(stmt)
-        if result.rowcount == 0:
-            self._db.rollback()
-            return None
+        try:
+            result = self._db.execute(stmt)
+            if result.rowcount == 0:
+                self._db.rollback()
+                return None
 
-        booking = Booking(
-            user_id=user_id,
-            event_id=event_id,
-            tickets=tickets,
-            unit_price=unit_price,
-            total_price=total_price,
-            booked_at=booked_at,
-            status=BookingStatus.CONFIRMED,
-            cancelled_at=None,
-        )
-        self._db.add(booking)
-        self._db.commit()
+            booking = Booking(
+                user_id=user_id,
+                event_id=event_id,
+                tickets=tickets,
+                unit_price=unit_price,
+                total_price=total_price,
+                booked_at=booked_at,
+                status=BookingStatus.CONFIRMED,
+                cancelled_at=None,
+            )
+            self._db.add(booking)
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            raise
+
         self._db.expire_all()
         return self._db.scalar(
             select(Booking)

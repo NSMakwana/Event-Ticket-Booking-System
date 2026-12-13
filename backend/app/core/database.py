@@ -20,18 +20,21 @@ class Base(DeclarativeBase):
 
 @event.listens_for(Engine, "connect")
 def _enable_sqlite_foreign_keys(dbapi_connection: Any, _connection_record: Any) -> None:
-    """Enable foreign key enforcement on every SQLite connection."""
+    """Enable foreign keys and lock busy timeout on every SQLite connection."""
     module_name = getattr(type(dbapi_connection), "__module__", "")
     if module_name.startswith("sqlite3"):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=30000")
         cursor.close()
 
 
 def create_engine_for_url(database_url: str) -> Engine:
     """Create a SQLAlchemy Engine configured for SQLite or PostgreSQL."""
     is_sqlite = database_url.startswith("sqlite")
-    connect_args: dict[str, Any] = {"check_same_thread": False} if is_sqlite else {}
+    connect_args: dict[str, Any] = (
+        {"check_same_thread": False, "timeout": 30.0} if is_sqlite else {}
+    )
     return create_engine(
         database_url,
         connect_args=connect_args,
